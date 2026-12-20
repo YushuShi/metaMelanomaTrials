@@ -10,7 +10,7 @@ const about = require('../dist/about_article_progress.js');
 
 // Unlike the fixed example regressions, these checks follow the active release.
 const snapshotPath = process.env.METAMELANOMA_UI_TEST_SNAPSHOT || path.join(__dirname, '../dist/data/quantitative_extraction.json');
-const payload = JSON.parse(fs.readFileSync(snapshotPath, 'utf8'));
+const payload = compact.readSnapshot(JSON.parse(fs.readFileSync(snapshotPath, 'utf8')), path.dirname(snapshotPath));
 const sorted = values => [...values].sort();
 let merged, matches;
 function main() {
@@ -150,6 +150,20 @@ test('main table and CSV contain exactly visible known-N cohorts while missing-N
   // the sample values themselves were checked above independently of labels.
   assert(rows.slice(1).every(row => row[10] && !/undefined|NaN|Infinity/.test(row[10]) && row[10] !== 'NA'));
   assert.equal(rows.length - 1, visible.reduce((sum, match) => sum + match.presentation_rows.length, 0));
-  assert.deepEqual(sorted(new Set(rows.slice(1).map(row => row[3]))), sorted(visiblePMIDs));
-  assert(rows.slice(1).every(row => matches.some(match => match.study.pmid === row[3])), 'CSV cannot introduce a foreign or ineligible PMID');
+  // Only a true PMID can occupy the CSV's PMID column. A DOI-only report
+  // must still match exactly one visible title and its canonical DOI.
+  const doiOnly=visible.filter(({study})=>String(study.pmid).startsWith('doi:'));
+  const observed=rows.slice(1).map(row=>{
+    if(row[3]){
+      assert.match(row[3],/^\d+$/);
+      return row[3];
+    }
+    const candidates=doiOnly.filter(({study})=>study.title===row[0]);
+    assert.equal(candidates.length,1,'Cannot identify the DOI-only report');
+    const {study}=candidates[0];
+    assert.equal(study.pmid,'doi:'+study.doi.toLowerCase());
+    return study.pmid;
+  });
+  assert.deepEqual(sorted(new Set(observed)),sorted(visiblePMIDs));
+  assert(observed.every(id=>visiblePMIDs.has(id)),'CSV cannot introduce a foreign or ineligible publication');
 });

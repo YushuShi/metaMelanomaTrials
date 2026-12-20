@@ -7,6 +7,7 @@ const file = require('node:path').join(__dirname,'../dist/data/treatment_map_def
 const source = JSON.parse(fs.existsSync(file) ? fs.readFileSync(file) : zlib.gunzipSync(fs.readFileSync(file+'.gz')));
 const MapUI = require('../dist/treatment_map.js');
 const Family = require('../dist/radial_branch_family.js');
+const Groups = require('../dist/treatment_groups.js');
 const model = MapUI.prepare(source);
 function tree(branchId) {
   const {nodes,parents} = source.default_views.layouts[branchId];
@@ -41,17 +42,27 @@ test('nivolumab triplet follows the observed ipilimumab doublet while the endocr
 });
 
 test('a non-nivolumab family with doublets alone gets one ring and a combination-root family retains its whole core',()=>{
-  const root='agent:axitinib';
+  const root='agent:lenvatinib';
   assert.equal(Family.buildFamily(model,tree(root),root).rings,1);
   const pair=model.nodes.find(n=>n.label==='Ipilimumab + Nivolumab');
   const family=Family.buildFamily(model,tree(pair.id),pair.id);
   assert.deepEqual(new Set(family.base.components),new Set(['ipilimumab','nivolumab']));
   assert.equal(family.rings,1);
-  assert.deepEqual(family.vertices.map(v=>v.agentId),['melphalan']);
+  assert.deepEqual(new Set(family.vertices.map(v=>v.agentId)),new Set(['melphalan','axitinib','relatlimab','temozolomide']));
+});
+
+test('the saved nivolumab branch groups the two observed VEGF additions',()=>{
+  const root='agent:nivolumab', family=Family.buildFamily(model,tree(root),root);
+  const first=family.core.children;
+  const a=first.findIndex(n=>n.agentId==='axitinib'), b=first.findIndex(n=>n.agentId==='regorafenib');
+  assert.ok(a>=0 && b>=0);
+  assert.equal(Math.abs(a-b),1);
+  for(const i of [a,b])assert.equal(first[i].subgroup,'vegf');
+  assert.equal(Family.buildFamily(model,tree('agent:axitinib'),'agent:axitinib').rings,2);
 });
 
 function renderedFamily(options = {}) {
-  const branchId='agent:nivolumab', branch=tree(branchId), doc={};
+  const branchId='agent:nivolumab', branch=options.tree || tree(branchId), doc={};
   const elements=[];
   function element(tag,parent,attrs={},text) {
     const node={tag,attrs,text,children:[],listeners:{},style:{setProperty(){}},clientWidth:400,clientHeight:320,
@@ -67,7 +78,7 @@ function renderedFamily(options = {}) {
     parent?.children.push(node);
     return node;
   }
-  const view={doc,model,tree:branch,branchId,
+  const view={doc,model:options.model || model,tree:branch,branchId,
     svgElement:(tag,attrs,parent,text)=>element(tag,parent,attrs,text),
     make:(tag,cl,parent,text)=>element(tag,parent,{class:cl},text)};
   const host=element('div');
@@ -77,6 +88,81 @@ function renderedFamily(options = {}) {
   show(branchId);
   return {branchId,elements,view,show,glyph,active};
 }
+
+// Synthetic regimens isolate drawing order from changes to published evidence.
+// Use the real registry, including the secondary targets of regorafenib.
+function mechanismFixture(sparse = false) {
+  const nodes = [], relationships = [];
+  function drug(id, broad_category) {
+    const node = {type:'drug',id:'agent:'+id,label:id,components:[id],broad_category,
+      radial_subgroup:Groups.subgroupsForAgent(id)[0]};
+    nodes.push(node);
+    return node;
+  }
+  function add(parent,id) {
+    const components = [...parent.components,id];
+    const node = {type:'combination',id:components.join('+'),label:components.join(' + '),components};
+    nodes.push(node);
+    relationships.push({parent_id:parent.id,child_id:node.id});
+    return node;
+  }
+  const root = drug('nivolumab','ici');
+  const partners = sparse ? ['regorafenib','axitinib'] : ['regorafenib','dabrafenib','axitinib'];
+  partners.forEach(id => { drug(id,'targeted'); add(root,id); });
+  if (!sparse) {
+    drug('ipilimumab','ici');
+    const pair = add(root,'ipilimumab');
+    partners.forEach(id => add(pair,id));
+  }
+  return MapUI.prepare({nodes,relationships,content_sha256:'fixture'});
+}
+
+test('radial branches and overview group added VEGF drugs under the same parent, including nested and prepared layouts',()=>{
+  const example = mechanismFixture(), root = 'agent:nivolumab', pair = 'nivolumab+ipilimumab';
+  const original = JSON.stringify(example.graph.nodes);
+  example.graph.default_views = MapUI.buildDefaultViews(example);
+  assert.ok(MapUI.preparedDefaults(example.graph));
+  function adjacent(ids) {
+    assert.equal(ids.filter(id=>id==='axitinib').length,1);
+    assert.equal(ids.filter(id=>id==='regorafenib').length,1);
+    assert.equal(Math.abs(ids.indexOf('axitinib') - ids.indexOf('regorafenib')),1);
+  }
+  for (const layout of [MapUI.layout,MapUI.preparedLayout]) {
+    const overview = layout(example,'all');
+    for (const parent of [root,pair]) {
+      const ordered = [...overview.children.get(parent)].sort((a,b)=>
+        overview.positions.get(a.id).angle - overview.positions.get(b.id).angle);
+      adjacent(ordered.map(node=>node.components.at(-1)));
+      for (const child of ordered) assert.equal(overview.parents.get(child.id),parent);
+    }
+    for (const branchId of [root,pair]) {
+      const branch = layout(example,branchId);
+      const family = Family.buildFamily(example,branch,branchId);
+      adjacent(family.core.children.map(v=>v.agentId));
+      adjacent(family.paths.get(pair).at(-1).children.map(v=>v.agentId));
+      assert.equal(family.paths.size,branch.nodes.length);
+      // The horizontal view still sorts by label.
+      assert.deepEqual(branch.children.get(pair).map(n=>n.components.at(-1)),['axitinib','dabrafenib','regorafenib']);
+    }
+  }
+  assert.equal(JSON.stringify(example.graph.nodes),original);
+});
+
+test('two related add-ons stay close on a sparse ring without overlapping or moving under filters',()=>{
+  const example = mechanismFixture(true);
+  const {glyph,view,show,branchId} = renderedFamily({model:example,tree:MapUI.layout(example,'agent:nivolumab')});
+  const point = id => glyph(id).attrs.transform.slice('translate('.length,-1).split(',').map(Number);
+  const a = point('axitinib'), b = point('regorafenib');
+  const distance = Math.hypot(a[0]-b[0],a[1]-b[1]);
+  assert.ok(distance > 42 && distance < 100);
+  assert.equal(glyph('regorafenib').attrs['data-subgroup-id'],'vegf');
+  view.advanced = {active:true,nodeIds:new Set([branchId,'nivolumab+axitinib'])};
+  show(branchId);
+  assert.deepEqual(point('axitinib'),a);
+  assert.deepEqual(point('regorafenib'),b);
+  assert.equal(glyph('regorafenib').attrs['data-muted'],true);
+  assert.equal(glyph('axitinib').attrs['data-muted'],false);
+});
 
 test('activating a triplet agent selects the complete regimen and marks each glyph and spoke, including shared class icons',()=>{
   const {branchId,elements,view,show,glyph,active}=renderedFamily();

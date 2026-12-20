@@ -11,11 +11,13 @@ cd metaMelanomaTrials
 python app.py
 ```
 
-Open http://127.0.0.1:5021/. Python 3.11+ is required; reviewing the saved
+Open http://127.0.0.1:5021/. Python 3.11+ is required. Reviewing the saved
 website needs no API key, sign-in, Node installation or paid model requests.
 Use `python app.py --port 5022` if port 5021 is occupied.
 
-The application opens on **Treatment map**. **Studies** provides searchable
+The application opens on **Treatment map**. Related treatments appear together
+on radial branches. **Studies** uses a precomputed index for filtering and sorting,
+and provides searchable
 comparators/interventions, endpoints, advanced filters and CSV downloads.
 Comparison views support forest plots, funnel plots, sensitivity analysis and
 trial planning when eligible evidence is available. Independent cohorts determine
@@ -24,16 +26,32 @@ random-effects. Related publications are consolidated before pooling.
 
 ## Saved evidence
 
-This repository includes the current published R2/R3 website snapshot. The fixed
-review scope contains 2,538 articles, with 1,072 completed full-text assessments
-in this published snapshot. Counts of articles and independent cohorts differ.
-This snapshot includes source-verified corrections and additions from the
-complementary Opus review. Unresolved GPT–Opus discrepancies are listed in About.
-Missing estimates and screening/validation limitations remain visible in the data.
+Screening decisions as of 2026-12-18 are counted by report.
+A completed screen can still have an unclear decision. Reports from the
+same trial can appear separately. These counts measure screening progress
+and do not imply paired quantitative extraction for every report.
+
+| Stage | Finished | Retained | Unclear | Excluded |
+| --- | ---: | ---: | ---: | ---: |
+| R2 abstract | 13,109 | 10,213 | 695 | 2,201 |
+| R3 full text | 3,108 | 3,037 | 4 | 67 |
+
+The saved data incorporate Astra adjudication. Cases awaiting human review
+use the provisional ChatGPT result. See **About** for review details.
+
+## Full-text availability
+
+The [retrieval summary](release/retrieval_status.json) covers a separate queue of 5,748 records.
+As of 2026-12-19, 291 full texts and 58 supplement files were obtained.
+Of 5,274 English-language records with a PMID, 4,983 still lacked a full text.
+Retrieval alone does not add R3 decisions or change the estimates.
+Only aggregate counts from this retrieval queue are published.
+
+## Saved files
 
 Large result JSON files are stored as deterministic `.json.gz` files. The Python
 server transparently serves their original URLs with gzip encoding. Decompressed
-bytes match the original scientific files; `release/public_snapshot.json` records
+bytes match the original scientific files. `release/public_snapshot.json` records
 both compressed and original checksums. Do not edit compressed artifacts by hand.
 
 The research pipeline is in `src/metamelanoma`, with schemas, prompts, scientific

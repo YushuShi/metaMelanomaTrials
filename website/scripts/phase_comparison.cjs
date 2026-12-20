@@ -525,7 +525,7 @@ if(require.main===module) {
   const data=n=>read(root,'website/dist/data/'+n+'.json');
   const config=n=>read(root,'website/config/phase_comparison_'+n+'.json');
   const verified=read(root,'config/phase_comparison_sources.json');
-  const snapshot=data('quantitative_extraction'),graph=data('treatment_map');
+  const snapshot=Quant.readSnapshot(data('quantitative_extraction'),path.join(root,'website/dist/data')),graph=data('treatment_map');
   if(process.argv.includes('--registrations')){console.log(JSON.stringify(registrationList(snapshot,graph,config('citations'),verified)));process.exit(0);}
   const version=data('treatment_map_version');
   if(graph.metadata.source_file_sha256!==version.source_file_sha256||graph.metadata.clinical_content_sha256!==snapshot.clinical_evidence.content_sha256)throw new Error('Mismatched evidence releases');

@@ -113,7 +113,7 @@ def project_sample(sample, *, common, eligible, prefix, population, arm, ids):
         'quantitative_record': deepcopy(sample)}
 
 
-def project_article(citation, result, *, allow_fulltext=False):
+def project_article(citation, result, *, allow_fulltext=False, source_catalog=None):
     validation = result['validation']
     if not validation.get('valid') or validation.get('global_errors'):
         raise ValueError('A completed source-validated pilot response is required')
@@ -126,7 +126,7 @@ def project_article(citation, result, *, allow_fulltext=False):
         raise ValueError('R3 projection requires verified full-text source')
     binding = digest(canonical({'task_id': result['task_id'], 'record': record}))
     prefix = 'CE-' + binding[:24] + '-'
-    catalog = catalog_for(source)
+    catalog = catalog_for(source) if source_catalog is None else source_catalog
     evidence = {prefix + s['span_id']: {'source_id': s['source_id'], 'block_id': s['block_id'],
         'supporting_quote': s['text']} for s in catalog['spans']}
     def ids(values):

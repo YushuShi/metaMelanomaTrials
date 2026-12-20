@@ -34,7 +34,7 @@ test('study hydration is shared across concurrent table and Studies requests',as
 test('offscreen node tables wait for visibility; cancelled tables never mount after a fetch',async()=>{
   let observer,loads=0,mounted=0,resolveData;
   class Element{constructor(){this.children=[];}replaceChildren(){this.children=[];}appendChild(child){this.children.push(child);}setAttribute(){}addEventListener(name,fn){this[name]=fn;}}
-  const ctx=context(['mountNodeStudies'],{state:{scopedStudies:[],treatmentNormalizations:{}},treatmentMapFullGraph:null,document:{createElement:()=>new Element()},
+  const ctx=context(['mountNodeStudies'],{state:{scopedStudies:[],treatmentNormalizations:{}},treatmentMapVersion:null,treatmentMapFullGraph:null,document:{createElement:()=>new Element()},
     IntersectionObserver:class{constructor(callback){observer=this;this.callback=callback;}observe(){}disconnect(){}},
     fullTreatmentMap:async()=>{loads++;return{content_sha256:'graph',study_memberships:[]};},ensureStudyData:()=>new Promise(resolve=>{resolveData=resolve;}),mapMatchesTreatments:()=>true,list:value=>value||[],charts:{},studyRowsHTML(){},TreatmentNodeStudies:{mount(){mounted++;return{destroy(){}};}}
   });

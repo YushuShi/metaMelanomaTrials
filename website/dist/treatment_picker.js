@@ -5,6 +5,7 @@
 })(typeof globalThis === 'undefined' ? this : globalThis, function () {
   'use strict';
   const instances = new WeakMap();
+  const batchSize = 120;
   let serial = 0;
   const normalized = (value) => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -53,7 +54,7 @@
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); this.focusEdge(event.key === 'ArrowUp'); }
         if (event.key === 'Enter') {
           event.preventDefault();
-          const found = this.nodes.find((node) => node.directMatch && node.displayed && !node.choice.disabled);
+          const found = this.nodes.find((node) => node.directMatch && node.displayed && this.option(node.entry.value));
           if (normalized(this.search.value) && found) this.choose(found.entry.value); else this.focusEdge(false);
         }
       });
@@ -65,7 +66,7 @@
       this.listen(this.doc, 'scroll', () => this.position(), true);
       if (typeof this.win.addEventListener === 'function') this.listen(this.win, 'resize', () => this.position());
       if (typeof this.win.MutationObserver === 'function') {
-        this.observer = new this.win.MutationObserver(() => this.sync());
+        this.observer = new this.win.MutationObserver(() => { this.optionsDirty = true; this.sync(); });
         this.observer.observe(select, { attributes: true, childList: true, subtree: true, characterData: true });
       }
       this.refresh([], select.options?.[0]?.textContent || 'All treatments');
@@ -74,6 +75,10 @@
     make(tag, name, parent) { const node = this.doc.createElement(tag); node.className = name; if (parent) parent.appendChild(node); return node; }
     listen(target, type, callback, capture) { target.addEventListener(type, callback, capture); this.cleanups.push(() => target.removeEventListener(type, callback, capture)); }
     cacheOptions() {
+      // Value changes need no reindex. Check pending mutations too, since
+      // refresh() can follow a native option replacement in the same turn.
+      if (this.observer?.takeRecords && !this.observer.takeRecords().length && !this.optionsDirty && this.nativeOptions) return;
+      this.optionsDirty = false;
       this.nativeOptions = new Map(); this.enabledOptions = new Map();
       for (const option of Array.from(this.select.options || [])) {
         if (!this.nativeOptions.has(option.value)) this.nativeOptions.set(option.value, option);
@@ -97,15 +102,26 @@
         const node = { entry, depth, parent, children: [], key: String(this.nodes.length), family };
         (parent ? parent.children : this.roots).push(node); this.nodes.push(node); stack.push(node);
       }
-      this.expanded.clear(); this.searchCollapsed.clear(); this.render(); this.sync(); return this;
+      this.expanded.clear(); this.searchCollapsed.clear();
+      if (!this.opened) this.search.value = '';
+      this.cacheOptions(); this.render(); this.sync(false); return this;
     }
 
+    cancelDraw() {
+      if (this.drawFrame != null) this.win.cancelAnimationFrame?.(this.drawFrame);
+      this.drawFrame = null; this.drawMore = null;
+    }
     render() {
-      this.cacheOptions();
+      this.cancelDraw();
       const query = normalized(this.search.value), previousScroll = this.list.scrollTop;
+      const value = this.select.value, large = this.nodes.length > batchSize;
       const matchingAgents = new Set();
       const scan = (node, ancestorMatch) => {
-        node.directMatch = !!query && normalized(node.entry.label + ' ' + node.entry.value + ' ' + (node.entry.class_id || '') + ' ' + (node.entry.search_text || '')).includes(query);
+        if (query && node.searchText === undefined) {
+          const entry = node.entry;
+          node.searchText = normalized(entry.label + ' ' + entry.value + ' ' + (entry.class_id || '') + ' ' + (entry.search_text || ''));
+        }
+        node.directMatch = !!query && node.searchText.includes(query);
         // Shared targets can put one product in several branches. Its own name or
         // alias should still return a single selectable product in search.
         if (node.directMatch && !ancestorMatch && node.entry.value.startsWith('treatment-class:agent:')) {
@@ -117,47 +133,70 @@
         node.open = query ? node.children.some((child) => child.visible) && !this.searchCollapsed.has(node.key) : this.expanded.has(node.key);
       };
       this.roots.forEach((node) => scan(node, false));
-      this.list.textContent = ''; this.visibleChoices = [];
+      this.list.textContent = ''; this.visibleChoices = []; this.renderedNodes = [];
       const all = this.make('li', 'treatment-picker-all', this.list);
       this.allChoice = this.make('button', 'treatment-picker-choice', all); this.allChoice.type = 'button'; this.allChoice.textContent = this.placeholder;
-      this.allChoice.disabled = this.select.disabled || !this.option(''); this.allChoice.setAttribute('aria-pressed', String(!this.select.value));
+      this.allChoice.disabled = this.select.disabled || !this.option(''); this.allChoice.setAttribute('aria-pressed', String(!value));
       this.allChoice.addEventListener('click', () => this.choose('')); this.allChoice.addEventListener('keydown', (event) => this.key(event, null));
       this.visibleChoices.push(this.allChoice);
-      const draw = (node, parent, displayed) => {
+      // In tree order every parent is available before its children. Large
+      // catalogs only need DOM nodes on expanded, matching paths.
+      const rows = [];
+      for (const node of this.nodes) {
+        node.choice = node.toggle = node.childList = null;
+        node.displayed = node.visible && (!node.parent || (node.parent.displayed && node.parent.open));
+        if (node.displayed || !large) rows.push(node);
+      }
+      const draw = (node, selected) => {
+        const parent = node.parent ? node.parent.childList : this.list;
         const li = this.make('li', 'treatment-picker-node', parent); li.hidden = !node.visible; li.setAttribute('data-family', node.family); li.setAttribute('data-treatment-class', node.family);
         const row = this.make('div', 'treatment-picker-row', li);
         const choice = node.choice = this.make('button', 'treatment-picker-choice', row); choice.type = 'button';
         choice.textContent = node.entry.label; choice.id = this.list.id + '-' + node.key;
         choice.disabled = this.select.disabled || !this.option(node.entry.value);
-        choice.setAttribute('aria-pressed', String(this.select.value === node.entry.value));
+        choice.setAttribute('aria-pressed', String(selected === node.entry.value));
         choice.addEventListener('click', () => this.choose(node.entry.value)); choice.addEventListener('keydown', (event) => this.key(event, node));
-        node.displayed = displayed && node.visible;
+        this.renderedNodes.push(node);
         if (node.displayed) this.visibleChoices.push(choice);
         if (node.children.length) {
           const toggle = node.toggle = this.make('button', 'treatment-picker-toggle', row); toggle.type = 'button';
-          const children = this.make('ul', 'treatment-picker-children', li); children.id = choice.id + '-children'; children.hidden = !node.open;
+          toggle.disabled = !!this.select.disabled;
+          const children = node.childList = this.make('ul', 'treatment-picker-children', li); children.id = choice.id + '-children'; children.hidden = !node.open;
           children.setAttribute('aria-labelledby', choice.id);
           toggle.setAttribute('aria-label', (node.open ? 'Collapse ' : 'Expand ') + node.entry.label);
           toggle.setAttribute('aria-expanded', String(node.open)); toggle.setAttribute('aria-controls', children.id);
           const icon = this.make('span', 'treatment-picker-chevron', toggle); icon.setAttribute('aria-hidden', 'true');
           toggle.addEventListener('click', () => this.toggle(node, true));
           toggle.addEventListener('keydown', (event) => { if (['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(event.key)) this.key(event, node); });
-          node.children.forEach((child) => draw(child, children, node.displayed && node.open));
         }
       };
-      this.roots.forEach((node) => draw(node, this.list, true));
+      // A short query can match thousands of regimens. Paint the first page
+      // immediately and let the next keystroke cancel any queued work.
+      let next = 0;
+      const append = (finish = false) => {
+        if (this.drawMore !== append) return;
+        if (this.drawFrame != null) this.win.cancelAnimationFrame?.(this.drawFrame);
+        const end = finish ? rows.length : Math.min(rows.length, next + batchSize);
+        const selected = this.select.value;
+        while (next < end) draw(rows[next++], selected);
+        if (next < rows.length) this.drawFrame = this.win.requestAnimationFrame(() => append());
+        else { this.drawFrame = null; this.drawMore = null; }
+      };
+      this.drawMore = append;
+      if (this.opened || !large) append(!this.win.requestAnimationFrame);
+      else this.drawMore = null;
       this.list.scrollTop = previousScroll;
       this.status.textContent = query && !this.nodes.some((node) => node.visible) ? 'No matching treatments.' : 'Select a category or expand it to choose a treatment.';
     }
 
-    sync() {
+    sync(refreshOptions = true) {
       if (this.destroyed) return this;
-      this.cacheOptions();
+      if (refreshOptions) this.cacheOptions();
       const value = this.select.value, native = this.nativeOptions.get(value);
       const label = value ? this.labels.get(value) || native?.textContent?.trim() || this.placeholder : this.placeholder;
       this.caption.textContent = label; this.trigger.title = label; this.trigger.disabled = !!this.select.disabled;
       this.allChoice.disabled = this.select.disabled || !this.option(''); this.allChoice.setAttribute('aria-pressed', String(!value));
-      for (const node of this.nodes) {
+      for (const node of this.renderedNodes) {
         node.choice.disabled = this.select.disabled || !this.option(node.entry.value);
         node.choice.setAttribute('aria-pressed', String(value === node.entry.value));
         if (node.toggle) node.toggle.disabled = !!this.select.disabled;
@@ -168,16 +207,22 @@
     open() {
       if (this.destroyed || this.select.disabled || this.opened) return;
       this.opened = true; this.expanded.clear(); this.searchCollapsed.clear(); this.search.value = '';
-      this.render();
+      this.cacheOptions(); this.render();
       this.popup.hidden = false; this.trigger.setAttribute('aria-expanded', 'true'); this.position(); this.search.focus();
     }
     close(restoreFocus) {
+      this.cancelDraw();
       this.opened = false; this.popup.hidden = true; this.trigger.setAttribute('aria-expanded', 'false');
+      if (this.nodes.length > batchSize) {
+        this.list.textContent = '';
+        for (const node of this.renderedNodes) node.choice = node.toggle = node.childList = null;
+        this.renderedNodes = []; this.visibleChoices = [];
+      }
       if (restoreFocus && !this.select.disabled && !this.destroyed) this.trigger.focus();
     }
     choose(value) {
       this.cacheOptions();
-      if (this.select.disabled || !this.option(value)) return;
+      if (this.select.disabled || !this.option(value)) { this.sync(false); return; }
       const changed = this.select.value !== value; this.select.value = value; this.close(true);
       if (changed) this.select.dispatchEvent(new this.win.Event('change', { bubbles: true }));
       this.sync();
@@ -187,17 +232,34 @@
       const set = normalized(this.search.value) ? this.searchCollapsed : this.expanded;
       if (normalized(this.search.value)) node.open ? set.add(node.key) : set.delete(node.key);
       else node.open ? set.delete(node.key) : set.add(node.key);
-      this.render(); this.position(); (disclosure ? node.toggle : node.choice).focus();
+      this.render();
+      while (!node.choice && this.drawMore) this.drawMore();
+      this.position(); (disclosure ? node.toggle : node.choice).focus();
     }
-    focusEdge(last) { const choices = this.visibleChoices.filter((choice) => !choice.disabled); (last ? choices[choices.length - 1] : choices[0])?.focus(); }
+    focusEdge(last) {
+      if (last) this.drawMore?.(true);
+      while (this.drawMore && !this.visibleChoices.some(choice => !choice.disabled)) this.drawMore();
+      const choices = this.visibleChoices.filter((choice) => !choice.disabled); (last ? choices[choices.length - 1] : choices[0])?.focus();
+    }
     key(event, node) {
+      if (event.key === 'End') this.drawMore?.(true);
+      if (event.key === 'ArrowDown' && this.drawMore) {
+        let start = this.visibleChoices.indexOf(node ? node.choice : this.allChoice) + 1;
+        while (this.drawMore && !this.visibleChoices.slice(start).some(choice => !choice.disabled)) {
+          start = this.visibleChoices.length; this.drawMore();
+        }
+      }
       const choices = this.visibleChoices.filter((choice) => !choice.disabled), at = choices.indexOf(node ? node.choice : this.allChoice);
       const key = event.key;
       if (['ArrowDown','ArrowUp','Home','End'].includes(key)) {
         event.preventDefault(); const index = key === 'Home' ? 0 : key === 'End' ? choices.length - 1 : Math.max(0, Math.min(choices.length - 1, at + (key === 'ArrowDown' ? 1 : -1)));
         choices[index]?.focus(); choices[index]?.scrollIntoView?.({ block: 'nearest' });
       } else if (key === 'ArrowRight' && node?.children.length) {
-        event.preventDefault(); if (!node.open) this.toggle(node, false); else node.children.find((child) => child.displayed && !child.choice.disabled)?.choice.focus();
+        event.preventDefault(); if (!node.open) this.toggle(node, false); else {
+          const child = node.children.find(item => item.displayed && this.option(item.entry.value));
+          while (child && !child.choice && this.drawMore) this.drawMore();
+          child?.choice?.focus();
+        }
       } else if (key === 'ArrowLeft' && node) {
         event.preventDefault(); if (node.children.length && node.open) this.toggle(node, false); else node.parent?.choice.focus();
       } else if (key === 'Enter' || key === ' ') { event.preventDefault(); this.choose(node ? node.entry.value : ''); }

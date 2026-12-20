@@ -136,6 +136,27 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(decision["status"],"retain");self.assertEqual(len(decision["payload"]["facts"]),1)
         self.assertEqual(decision["payload"]["source_checked_counts"]["held_facts"],1)
 
+    def test_current_generic_r2_requires_quantitative_result_or_cited_absence_in_both_domains(self):
+        from metamelanoma.validation import r2_quantitative_errors
+        payload = {'decision': {'status': 'retain'}, 'field_coverage': [
+            {'domain': 'efficacy_outcomes', 'status': 'reviewed', 'reason': 'ORR was reported.', 'evidence_ids': ['e']},
+            {'domain': 'safety_outcomes', 'status': 'not_reported_in_supplied_source',
+             'reason': 'The abstract describes response without adverse event data.', 'evidence_ids': ['e']}]}
+        fact = {'domain': 'efficacy_outcomes', 'status': 'reported', 'scope': 'observed',
+                'evidence_origin': 'own_report_results', 'numbers': [{'value': 0, 'qualifier': 'equal'}]}
+        view = {'field_coverage_errors': [], 'normalized_payload': payload, 'validated_facts': [fact],
+                'evidence': [{'evidence_id': 'e', 'is_target': True}]}
+        self.assertEqual(r2_quantitative_errors(view), [])
+        fact['evidence_origin'] = 'cited_other_report'
+        self.assertTrue(r2_quantitative_errors(view))
+        payload['field_coverage'][0].update(status='reviewed',
+            reason='No quantitative outcome reported. The cohort is described qualitatively.')
+        self.assertEqual(r2_quantitative_errors(view), [])
+        payload['field_coverage'][1]['evidence_ids'] = []
+        self.assertTrue(r2_quantitative_errors(view))
+        from metamelanoma import quantitative
+        self.assertEqual(screening.request_body(screening.build_source(citation()))['instructions'], quantitative.R2_PROMPT)
+
     def test_offline_fragment_revision_preserves_both_views(self):
         self.add();first=graph();second=deepcopy(first);second["limitations"].append("Cutoff remains unlinked")
         self.registry.save_fragment("one","1","R2","retain","Reason",first,{"sha256":"old"})
@@ -187,7 +208,9 @@ class RegistryTests(unittest.TestCase):
         pipeline.rate_limits=object();pipeline.publish=lambda **kwargs:None
         task={"task_id":"task","stage":"R2","metadata":{}}
         with patch("metamelanoma.pipeline.execute",return_value={"phase":"held","stop_reason":"provider_account_action_required"}) as run:
-            with self.assertRaises(PipelineHeld):pipeline.execute_tasks([task])
+            with self.assertRaisesRegex(PipelineHeld, 'reextract-prepare'):pipeline.execute_tasks([task])
+            run.assert_not_called()
+            with self.assertRaises(PipelineHeld):pipeline.execute_tasks([{**task, 'stage':'R3'}])
         self.assertEqual(run.call_count,1)
 
     def test_disabled_or_unknown_route_never_opens_direct_openai_journal(self):
@@ -202,11 +225,19 @@ class RegistryTests(unittest.TestCase):
         self.registry.save_decision("1","R2","availability:1","exclude","Scientific abstract unavailable in checked source",{"facts":[],"models":[]},{})
         self.assertEqual(self.registry.clinical_articles(),[])
         project=Path(__file__).resolve().parents[2];folder=self.root/"website/scripts";folder.mkdir(parents=True)
-        for filename in ["article_progress.py","clinical_evidence.py","regimen_projection.cjs"]:
+        for filename in ["article_progress.py","clinical_evidence.py","regimen_projection.cjs",
+                         "treatment_normalization.cjs","build_drug_type_review.cjs"]:
             shutil.copyfile(project/"website/scripts"/filename,folder/filename)
         dist=self.root/"website/dist";dist.mkdir(parents=True)
-        for filename in ["regimen_definitions.js","treatment_groups.js","regimen_source_rules.js"]:
+        (self.root/"config").mkdir(exist_ok=True)
+        shutil.copyfile(project/"config/treatment_registry.json",self.root/"config/treatment_registry.json")
+        for filename in ["regimen_definitions.js","treatment_groups.js","regimen_source_rules.js",
+                         "treatment_registry.js","treatment_resolver.js"]:
             shutil.copyfile(project/"website/dist"/filename,dist/filename)
+        # The real CLI starts with this project's src import root on sys.path.
+        source_path = str(self.root/"src")
+        sys.path.insert(0, source_path)
+        self.addCleanup(sys.path.remove, source_path)
         old=sys.modules.pop("article_progress",None);before=list(sys.path)
         pipeline=Pipeline.__new__(Pipeline);pipeline.root=self.root;pipeline.registry=self.registry;pipeline._last_publish=0
         try:

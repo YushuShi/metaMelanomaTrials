@@ -71,7 +71,7 @@ class PilotTests(unittest.TestCase):
         return r.CompactGatewayTransport(root=self.root, expected_endpoint=URL, sender=sender,
             settings_loader=lambda *a, **kw: GatewaySettings('fixture-private-key', 60, URL[:-13]))
 
-    def valid(self, payload, source):
+    def valid(self, payload, source, *, require_quantitative=False):
         return {'record': {'pmid': source['pmid'], 'decision': {'status': 'retain'}},
             'valid': True, 'issues': [], 'global_errors': [], 'original_payload': payload}
 
@@ -199,7 +199,7 @@ class PilotTests(unittest.TestCase):
             before_attempts = list(db.execute('SELECT * FROM reextraction_attempts'))
             self.assertEqual(db.execute('PRAGMA journal_mode').fetchone()[0], 'delete')
         (self.root / 'src/metamelanoma/quantitative.py').write_text('# validator-only correction\n')
-        def repaired(payload, source):
+        def repaired(payload, source, *, require_quantitative=False):
             value = self.valid(payload, source); value['record']['repaired'] = True; return value
         with patch.object(r.quantitative, 'validate', side_effect=repaired):
             out = r.amend_producers(self.root, self.ref, 'Source-bound validator correction; request body unchanged')

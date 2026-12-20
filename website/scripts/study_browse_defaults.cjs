@@ -13,7 +13,7 @@ const Model = require('../dist/treatment_network_model.js');
 
 // Keep the default table's finished display cells. Clinical extractions and
 // source passages are loaded on demand for detailed/filtered browsing.
-function build(snapshot,normalizations,graph) {
+function prepare(snapshot,normalizations) {
   const merged=Quantitative.merge([],{},snapshot);
   const prepared=Regimens.prepareStudies(merged.studies,{normalizations,clinical_content_sha256:snapshot.clinical_evidence.content_sha256});
   const {studies,evidence_registry:registry}=Source.apply(prepared,merged.evidence_registry,snapshot);
@@ -27,31 +27,26 @@ function build(snapshot,normalizations,graph) {
     }
   }
   for(const [id,names] of reported)if(!labels.has(id)&&names.size===1)labels.set(id,[...names][0]);
+  return {studies,registry,labels};
+}
+function build(snapshot,normalizations,graph,save){
+  const {studies,registry,labels}=prepare(snapshot,normalizations);
   const selection={evidence_registry:registry,treatment_labels:labels};
   const choices=Charts.constrainStudyChoices(studies,selection);
   const catalog=Studies.catalogue(graph,Charts.regimenDescription);
   const name=id=>labels.get(id)||id;
   const compareLabels=Charts.comparatorGroupLabels(choices.comparisons,name);
   const compareOptions=choices.comparator_options.map(row=>({...row,label:compareLabels.get(row.value)||row.label}));
+  if(save){
+    const trial=Charts.constrainStudyChoices(studies,{...selection,trials_only:true});
+    const trialLabels=Charts.comparatorGroupLabels(trial.comparisons,name);
+    save('study_trial_selectors',{selectors:{
+      comparator:Studies.pickerTree(trial.comparator_options.map(row=>({...row,label:trialLabels.get(row.value)||row.label})),catalog,Treatments,'comparator'),
+      intervention:Studies.pickerTree(trial.intervention_options,catalog,Treatments,'intervention')}});
+    save('study_publications',{publications:studies.map(({report_id,pmid,first_author_surname,title})=>({report_id,pmid,first_author_surname,title}))});
+  }
   const result=Charts.visibleStudyMatches(Charts.filterStudies(studies,selection),{registry,labels});
-  const rows=result.map(match=>{
-    const s=match.study;
-    const study={};
-    for(const k of ['report_id','pmid','title','year','first_author_surname','author_display','quantitative_only'])study[k]=s[k];
-    const trial=Charts.studyTrialIdentifiers(s,{registry});
-    const presentation_rows=match.presentation_rows.map(c=>{
-      const display=Charts.studyTablePresentation({...match,...c},{registry,phase_partition:c.phase_partition,presentation_cutoff:c.presentation_cutoff});
-      const row={};
-      for(const k of ['comparator_label','intervention_label','is_add_on','comparator_n','intervention_n'])row[k]=c[k];
-      // Use the original structure for color/ordering, without embedding source records in the table.
-      row.prepared_arms=[['comparator',false],['intervention',!!c.is_add_on]].map(([side,added])=>Charts.armTag(c[side+'_label'],added,c[side+'_definition']));
-      row.prepared_view={group:display.group,samples:display.samples.map(({label,sample_size,breakdown,denominator_note})=>({label,sample_size,breakdown,denominator_note})),
-        effects:display.effects.map(({label,value,review_needed})=>({label,value,review_needed}))};
-      return row;
-    });
-    return {study,presentation_rows,prepared_trial:{trial_label:trial.trial_label,nct_label:trial.nct_label},
-      prepared_status:Charts.articleStatusLabel(s),prepared_design:Charts.studyDesignInfo(s).is_non_trial,prepared_abstract:Charts.abstractOnly(s)};
-  });
+  const rows=require('../dist/study_cells.js').prepare(result,registry);
   const endpoints=new Map();
   for(const s of studies.filter(s=>s.default_visible))for(const row of Charts.studyResults(s).filter(Charts.mainResultEligible)){
     const endpoint=Charts.displayEndpointFamily(row);
@@ -88,7 +83,7 @@ function networkDefaults(graph) {
   }
   return out;
 }
-module.exports={build,networkDefaults};
+module.exports={build,networkDefaults,prepare};
 
 if(require.main===module) {
   const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
@@ -105,7 +100,7 @@ if(require.main===module) {
     fs.writeFileSync(tmp,bytes);fs.renameSync(tmp,file);
     hashes[name+'_sha256']=createHash('sha256').update(bytes).digest('hex');
   }
-  write('study_browse_default',build(read('quantitative_extraction'),read('treatment_normalizations'),graph));
+  write('study_browse_default',build(Quantitative.readSnapshot(read('quantitative_extraction'),dir),read('treatment_normalizations'),graph,write));
   write('study_network_defaults',{results:networkDefaults(graph)});
   const producers=Object.keys(require.cache).filter(f=>f===__filename || f.startsWith(path.join(root,'website/dist')+path.sep)).map(f=>path.relative(root,f));
   process.stdout.write(JSON.stringify({hashes,producers}));

@@ -55,16 +55,239 @@ class CompactQuantitativeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             q.request_body(source, reasoning_effort='high')
 
-    def test_saved_prompt_replay_is_exact_and_new_requests_use_mixture_policy(self):
+    def test_saved_prompt_replay_is_exact_and_new_requests_require_quantitative_review(self):
         source, _, _ = fixture()
         original = q.request_body(source, recorded_instructions=q.PRE_MIXED_SUBTYPE_PROMPT)
         current = q.request_body(source)
         self.assertEqual(original['instructions'], q.PRE_MIXED_SUBTYPE_PROMPT)
-        self.assertEqual(current['instructions'], original['instructions'] + q.MIXED_SUBTYPE_INSTRUCTIONS)
-        self.assertEqual({k:v for k,v in original.items() if k != 'instructions'},
-                         {k:v for k,v in current.items() if k != 'instructions'})
+        self.assertEqual(current['instructions'], q.r2_v3.SCREENING_AND_EXTRACTION + q.r2_contract.INSTRUCTIONS)
+        self.assertEqual({k:v for k,v in original.items() if k not in ('instructions', 'text')},
+                         {k:v for k,v in current.items() if k not in ('instructions', 'text')})
+        self.assertNotIn('quantitative_review', original['text']['format']['schema']['properties'])
+        self.assertIn('quantitative_review', current['text']['format']['schema']['required'])
         with self.assertRaises(ValueError):
             q.request_body(source, recorded_instructions='Arbitrary instructions')
+
+    def test_every_new_request_carries_v3_and_historical_v2_replays(self):
+        from hashlib import sha256
+        from metamelanoma import screening, r2_v2
+        source, _, _ = fixture()
+        self.assertEqual(sha256(r2_v2.HISTORICAL_PROMPT.encode()).hexdigest(), r2_v2.PROMPT_SHA256)
+        self.assertEqual(len(r2_v2.EXTRACTION_CORE.encode()), 5677)
+        native = q.request_body(source, recorded_instructions=r2_v2.HISTORICAL_PROMPT)
+        self.assertEqual(native['instructions'], r2_v2.HISTORICAL_PROMPT)
+        self.assertNotIn('quantitative_review',native['text']['format']['schema']['properties'])
+        for make in (q.request_body, screening.request_body):
+            body = make(source)
+            self.assertEqual(q.r2_v3.verify_prompt_core(body['instructions']), q.r2_v3.EXTRACTION_SHA256)
+            for section in (q.r2_v3.DECEMBER_REGIMENS, q.r2_v3.DECEMBER_POPULATION,
+                            q.r2_v3.DECEMBER_TREATMENT_NAMES, q.r2_v3.DECEMBER_MIXTURES):
+                self.assertIn(section, q.PROMPT)
+                self.assertEqual(body['instructions'].count(section), 1)
+            self.assertEqual(q.r2_v3.INITIAL_EXTRACTION_SHA256, sha256(q.r2_v3.INITIAL_EXTRACTION_CORE.encode()).hexdigest())
+            self.assertIn('source_names', body['text']['format']['schema']['$defs']['node']['required'])
+            self.assertEqual(body['text']['format']['name'],'melanoma_quantitative_review')
+            self.assertIn('quantitative_review',body['text']['format']['schema']['required'])
+        for wrong in (r2_v2.EXTRACTION_CORE[:-1], r2_v2.EXTRACTION_CORE+'\nREGIMENS: alternative', q.PROMPT):
+            with self.assertRaises(ValueError):
+                r2_v2.verify_prompt_core(wrong)
+
+    def test_new_native_task_cannot_complete_without_quantitative_assessment(self):
+        from metamelanoma.reextraction import validate_review
+        source, record, _ = fixture()
+        task = {'body': q.request_body(source)}
+        self.assertFalse(validate_review(task, record, source)['valid'])
+        archived = {'body': q.request_body(source, recorded_instructions=q.PROMPT)}
+        self.assertTrue(validate_review(archived, record, source)['decision_valid'])
+
+    def test_post_extraction_omission_flags_preserve_reviewer_output(self):
+        from metamelanoma.r2_quantitative_qa import omission_flags
+        source, record, ev = fixture('BACKGROUND: ORR was 35% in a phase Ib trial. RESULTS: Median OS was 12.5 months. '
+            'HR=0.7. Grade 3-4 adverse events occurred in 12 patients.')
+        record.update(other_outcomes=[], quantitative_review={'outcome_status': 'no_quantitative_outcome_reported',
+            'reason': 'Only enrollment was given.', 'evidence': ev})
+        before = copy.deepcopy(record)
+        flags = omission_flags(record, source)
+        self.assertEqual({f['family'] for f in flags}, {'median_survival', 'hazard_ratio', 'adverse_event_rate'})
+        self.assertTrue(all(f['span_id'] in ev for f in flags))
+        self.assertEqual(record, before)
+        record['effects'] = [effect(ev)]
+        self.assertNotIn('hazard_ratio', {f['family'] for f in omission_flags(record, source)})
+
+    def test_hazard_ratio_omissions_compare_each_cited_estimate(self):
+        from metamelanoma.r2_quantitative_qa import omission_flags
+        source, record, ev = fixture('RESULTS: HR=0.7. The prognostic hazard ratio (HR)=1.6. '
+            'For a second predictor the hazard ratio, 3.12, was significant. '
+            'The drug concentration at 1 hr was 10% of peak. HR 75 bpm was recorded.')
+        record['effects'] = [effect(ev)]
+        record['other_outcomes'] = [{'origin':'own_report','endpoint':'Prognostic hazard ratio',
+                                    'estimate':1.6,'unit':'HR','evidence':ev}]
+        flags = [f['source_excerpt'] for f in omission_flags(record,source) if f['family']=='hazard_ratio']
+        self.assertEqual(flags, ['hazard ratio, 3.12'])
+
+    def test_overall_median_survival_can_be_missing_with_subgroup_medians_present(self):
+        from metamelanoma.r2_quantitative_qa import omission_flags
+        source, record, ev = fixture('RESULTS: Median OS was 10.6 months for all patients. '
+                                     'In group A median OS was 1 year. In group B median OS was not reached.')
+        record['survival'] = [
+            {'kind':'median', 'origin':'own_report', 'endpoint':'OS', 'estimate':12, 'unit':'months', 'evidence':ev},
+            {'kind':'median', 'origin':'own_report', 'endpoint':'OS', 'median_status':'not_reached', 'evidence':ev},
+        ]
+        self.assertEqual([f['source_excerpt'] for f in omission_flags(record,source)
+                          if f['family']=='median_survival'], ['Median OS was 10.6 months'])
+
+    def test_second_hazard_ratio_has_its_own_value_and_interval(self):
+        from metamelanoma.r2_quantitative_qa import omission_flags
+        source, record, ev = fixture('RESULTS: The hazard ratio for OS was 3.9 (95% CI, 1.67-9.15; p = 0.004) '
+                                     'and 2.2 (95% CI, 1.05-4.6; p = 0.016) for two predictors, respectively.')
+        record['effects'] = [effect(ev, estimate=3.9)]
+        self.assertEqual([f['source_excerpt'] for f in omission_flags(record,source)],
+                         ['2.2 (95% CI, 1.05-4.6; p = 0.016)'])
+
+    def test_source_checked_hazard_ratio_per_reviewer_without_rescreening(self):
+        source, record, ev = fixture()
+        record.pop('decision')
+        for arm in record['arms']:
+            node = arm['nodes'][0]
+            node['source_names'] = [{'role':'generic', 'text':node['name'], 'evidence':ev}]
+        record.update(effects=[effect(ev)], other_outcomes=[],
+            quantitative_review={'outcome_status': 'reported', 'reason': 'The abstract gives an OS HR.',
+                                 'evidence': ev})
+        checked = q.validate_r2_extraction(record, source, eligibility_status='retain')
+        self.assertTrue(checked['valid'] and checked['quantitative_complete'], checked)
+        self.assertFalse(checked['decision_valid'])
+        self.assertNotIn('decision', checked['record'])
+        hr = checked['record']['effects'][0]
+        self.assertEqual((hr['estimate'], hr['ci_lower'], hr['ci_upper']), (.7, .5, .98))
+        record['quantitative_review']['outcome_status'] = 'no_quantitative_outcome_reported'
+        self.assertFalse(q.validate_r2_extraction(record, source, eligibility_status='retain')['quantitative_complete'])
+
+    def test_explicit_absence_for_count_only_abstract_and_foreign_evidence(self):
+        source, record, ev = fixture('Fifty patients received nivolumab. Outcomes will be reported.')
+        record.pop('decision')
+        record['arms'] = []
+        record.update(sample_sizes=[count('total', 50, 'NA', ev)], other_outcomes=[],
+            quantitative_review={'outcome_status': 'no_quantitative_outcome_reported',
+                'reason': 'The abstract gives the number treated and states outcomes will follow.', 'evidence': ev})
+        check = lambda: q.validate_r2_extraction(record, source, eligibility_status='unclear')
+        self.assertTrue(check()['quantitative_complete'])
+        self.assertEqual(check()['record']['sample_sizes'][0]['n'], 50)
+        record['quantitative_review']['outcome_status'] = 'reported'
+        self.assertFalse(check()['quantitative_complete'])
+        record['quantitative_review']['outcome_status'] = 'not_applicable'
+        self.assertFalse(check()['quantitative_complete'])
+        self.assertTrue(q.validate_r2_extraction(record, source, eligibility_status='exclude')['quantitative_complete'])
+        record['quantitative_review']['outcome_status'] = 'no_quantitative_outcome_reported'
+        record['quantitative_review']['evidence'] = ['foreign-span']
+        self.assertFalse(check()['quantitative_complete'])
+
+    def test_median_not_reached_requires_literal_source_support(self):
+        for words, expected in [('Median OS was not yet reached.', True), ('Median OS was discussed.', False)]:
+            with self.subTest(words=words):
+                source, record, ev = fixture('Fifty patients received nivolumab. ' + words)
+                record.update(other_outcomes=[], quantitative_review={'outcome_status': 'reported',
+                    'reason': 'The abstract reports median OS.', 'evidence': ev})
+                record['survival'] = [{'id': 'median', 'population_id': 'pop', 'arm_id': 'a',
+                    'endpoint': 'OS', 'endpoint_definition': 'OS', 'kind': 'median',
+                    'origin': 'own_report', 'median_status': 'not_reached', 'evidence': ev,
+                    **{k: 'NA' for k in ('cutoff', 'unit', 'estimate', 'time', 'time_unit',
+                                          'analysis_n', 'ci_lower', 'ci_upper', 'ci_level')}}]
+                self.assertEqual(q.validate(record, source)['quantitative_complete'], expected)
+
+    def test_source_named_vaccine_adjuvants_keep_arm_and_outcomes(self):
+        cases = [
+            ("incomplete Freund's adjuvant", "The vaccine was mixed with incomplete Freund’s adjuvant.", True),
+            ('QS-21 adjuvant', 'TriGem was mixed with QS-21 adjuvant.', True),
+            ('immunological adjuvant SBAS-2', 'The vaccine included the immunological adjuvant SBAS-2.', True),
+            ('SBAS-2 (immunological adjuvant containing MPL and QS21)',
+             'The immunological adjuvant SBAS-2, which contained MPL and QS21, was administered.', True),
+            ('SBAS-2 (immunological adjuvant containing MPL and QS21)',
+             'The immunological adjuvant SBAS-2 was administered. Other products contain MPL and QS21.', False),
+            ('adjuvant nivolumab', 'Patients received adjuvant nivolumab after resection.', False),
+            ('QS-21 adjuvant', 'The article reports vaccine treatment without naming an adjuvant.', False),
+            ('QS-21 adjuvant monotherapy', 'The quoted label was QS-21 adjuvant monotherapy.', False),
+        ]
+        for leaf, text, valid in cases:
+            with self.subTest(leaf=leaf, text=text):
+                source, record, ev = fixture(text + ' Fifty patients were treated. Median OS was 12 months.')
+                record.pop('decision')
+                record['arms'][0]['nodes'][0]['name'] = leaf
+                record.update(quantitative_review={'outcome_status': 'reported',
+                    'reason': 'Median overall survival was reported.', 'evidence': ev}, other_outcomes=[])
+                record['survival'] = [{'id': 'median', 'population_id': 'pop', 'arm_id': 'a',
+                    'endpoint': 'OS', 'endpoint_definition': 'OS', 'kind': 'median', 'estimate':12,
+                    'unit':'months', 'origin': 'own_report', 'median_status': 'reached', 'evidence': ev,
+                    **{k: 'NA' for k in ('cutoff', 'time', 'time_unit', 'analysis_n', 'ci_lower', 'ci_upper', 'ci_level')}}]
+                checked = q.validate_r2_extraction(record, source, eligibility_status='retain', contract_version='v2')
+                self.assertEqual('a' in {a['id'] for a in checked['record']['arms']}, valid)
+                self.assertEqual(checked['quantitative_complete'], valid)
+                if valid:
+                    self.assertEqual(checked['record']['survival'][0]['estimate'], 12)
+
+    def test_v3_preserves_both_product_and_brand_plus_codes_without_dictionary_substitution(self):
+        source, record, ev = fixture('Thirty patients received vaccine product Mel-Vax (brand TriaVax; '
+            'development code M-17; abbreviated MV). Median OS was not reached.')
+        record.pop('decision')
+        record['arms'] = record['arms'][:1]
+        node = record['arms'][0]['nodes'][0]
+        node['name'] = 'TriaVax'
+        names = [{'role': role, 'text': name, 'evidence': ev} for role, name in
+            [('product','Mel-Vax'), ('brand','TriaVax'), ('development_code','M-17'), ('alias','MV')]]
+        node['source_names'] = names
+        record.update(other_outcomes=[], quantitative_review={'outcome_status':'reported',
+            'reason':'Median OS was not reached.', 'evidence':ev})
+        record['survival'] = [{'id':'os','arm_id':'a','population_id':'pop','endpoint':'OS',
+            'endpoint_definition':'median OS','cutoff':'NA','origin':'own_report','evidence':ev,
+            'kind':'median','median_status':'not_reached', **{k:'NA' for k in
+            ('estimate','unit','time','time_unit','analysis_n','ci_lower','ci_upper','ci_level')}}]
+        catalog = {'drugs':[{'generic_name':'unprinted generic','brands':['TriaVax']}]}
+        def check():
+            return q.validate_r2_extraction(record, source, eligibility_status='retain', drug_catalog=catalog)
+        checked = check()
+        self.assertTrue(checked['quantitative_complete'], checked)
+        self.assertEqual(checked['record']['arms'][0]['nodes'][0], node)
+        self.assertEqual(checked['record']['survival'][0]['median_status'], 'not_reached')
+        self.assertNotIn('decision', checked['record'])
+        for wrong in ({'text':'triavax'}, {'text':'Tria'}, {'text':'unprinted generic'}, {'evidence':['foreign']}):
+            with self.subTest(wrong=wrong):
+                node['source_names'] = [names[0], {**names[1], **wrong}, *names[2:]]
+                self.assertFalse(check()['quantitative_complete'])
+        node['source_names'] = []
+        self.assertFalse(check()['valid'])
+        del node['source_names']
+        self.assertFalse(check()['valid'])
+
+    def test_v3_brand_only_stays_brand_only_and_nondrug_has_no_aliases(self):
+        source, record, ev = fixture('Patients received the brand TriaVax. Only patient counts were reported.')
+        record.pop('decision')
+        record.update(other_outcomes=[], quantitative_review={'outcome_status':'no_quantitative_outcome_reported',
+            'reason':'The abstract describes treatment and gives no numerical outcome.', 'evidence':ev})
+        record['arms'] = record['arms'][:1]
+        node = record['arms'][0]['nodes'][0]
+        node.update(name='TriaVax', source_names=[{'role':'brand','text':'TriaVax','evidence':ev}])
+        checked = q.validate_r2_extraction(record, source, eligibility_status='unclear')
+        self.assertTrue(checked['quantitative_complete'], checked)
+        self.assertEqual([n['role'] for n in checked['record']['arms'][0]['nodes'][0]['source_names']], ['brand'])
+        node.update(kind='class', name='vaccine')
+        self.assertFalse(q.validate_r2_extraction(record, source, eligibility_status='unclear')['valid'])
+        node['source_names'] = []
+        self.assertTrue(q.validate_r2_extraction(record, source, eligibility_status='unclear')['valid'])
+
+    def test_v3_name_validation_and_schema_are_version_local(self):
+        source, record, ev = fixture()
+        body = q.request_body(source, recorded_instructions=q.PINNED_V2_R2_PROMPT)
+        self.assertNotIn('source_names', body['text']['format']['schema']['$defs']['node']['properties'])
+        self.assertNotIn('source_names', q.review_schema('R3')['$defs']['node']['properties'])
+        record.update(effects=[effect(ev)], other_outcomes=[], quantitative_review={'outcome_status':'reported',
+            'reason':'The HR for overall survival is reported.', 'evidence':ev})
+        from metamelanoma.reextraction import validate_review
+        self.assertTrue(validate_review({'body':body},record,source)['valid'])
+        new = validate_review({'body':q.request_body(source)},record,source)
+        self.assertTrue(new['decision_valid'])
+        self.assertFalse(new['quantitative_complete'])
+        for wrong in (q.r2_v2.EXTRACTION_CORE, q.r2_v3.EXTRACTION_CORE[:-1], q.r2_v3.EXTRACTION_CORE+'REGIMENS: alternate'):
+            with self.assertRaises(ValueError):
+                q.r2_v3.verify_prompt_core(wrong)
 
     def test_source_identity_failure_is_global(self):
         source, record, _ = fixture()

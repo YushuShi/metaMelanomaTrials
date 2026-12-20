@@ -82,12 +82,12 @@
     {
       "id": "metaBreath",
       "source_repo": "metaBreath",
-      "repository_path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaBreath",
-      "summary_manifest": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaBreath/combined/provisional_ui/subexposure_views/yes/Plot/summary_manifest.json",
+      "repository_path": "metaBreath",
+      "summary_manifest": "metaBreath/combined/provisional_ui/subexposure_views/yes/Plot/summary_manifest.json",
       "summary_manifest_sha256": "5ce05396f4e438bfd4febcd5c878d9b4cb6971def819f57b510b84d3158c236c",
       "generated_at": "2026-09-30T16:49:21.059992+00:00",
       "manifest_modified_at": "2026-10-19T00:54:32.372713+00:00",
-      "cache_root": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaBreath/combined/provisional_ui/subexposure_views/yes/Cached_results",
+      "cache_root": "metaBreath/combined/provisional_ui/subexposure_views/yes/Cached_results",
       "include_subexposures": "yes",
       "smoking_status": "all",
       "endpoint": "Incidence",
@@ -95,11 +95,11 @@
       "canonical_track": "combined",
       "selection_code": [
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaBreath/scripts/build_summary_plots.py",
+          "path": "metaBreath/scripts/build_summary_plots.py",
           "sha256": "d159491b97487c4d15bc71e81620caf630adf8d57b63e97460478aa4b0e3f283"
         },
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaBreath/meta_analysis.py",
+          "path": "metaBreath/meta_analysis.py",
           "sha256": "fc691d4f711e65518883468f0de9c64dcccc67d366c9bbaea213684fb6b41b79"
         }
       ],
@@ -113,12 +113,12 @@
     {
       "id": "metaFemina",
       "source_repo": "metaFemina",
-      "repository_path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaFemina",
-      "summary_manifest": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaFemina/data/subexposure_views/yes/Plot/parent_summary_manifest.json",
+      "repository_path": "metaFemina",
+      "summary_manifest": "metaFemina/data/subexposure_views/yes/Plot/parent_summary_manifest.json",
       "summary_manifest_sha256": "96ab90d24f9a04f964ca45ba36bec224a083702e7efdb42a1a81ce042efe2830",
       "generated_at": null,
       "manifest_modified_at": "2026-10-19T00:54:31.380158+00:00",
-      "cache_root": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaFemina/data/subexposure_views/yes/Cached_results",
+      "cache_root": "metaFemina/data/subexposure_views/yes/Cached_results",
       "include_subexposures": "yes",
       "smoking_status": "all",
       "endpoint": "Incidence",
@@ -126,15 +126,15 @@
       "canonical_track": "combined",
       "selection_code": [
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaFemina/scripts/build_combined_results.py",
+          "path": "metaFemina/scripts/build_combined_results.py",
           "sha256": "8ee3ebf46cafbaa73d0d12f9af5afb0d293beaceb23d95b53a4a9caee71b4b76"
         },
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaFemina/meta_analysis.py",
+          "path": "metaFemina/meta_analysis.py",
           "sha256": "3f005c5fa656b0ecdef611a5570a2eb878d9b330009d0c7b002c792af19decba"
         },
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaFemina/subcategory_analysis.py",
+          "path": "metaFemina/subcategory_analysis.py",
           "sha256": "27846f587559f023fe601d87dd41873937fc7aa0648fb12eff8ef8620d311d07"
         }
       ],
@@ -148,12 +148,12 @@
     {
       "id": "metaGut",
       "source_repo": "metaGut",
-      "repository_path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaGut",
-      "summary_manifest": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaGut/combined/provisional_ui/subexposure_views/yes/Plot/summary_manifest.json",
+      "repository_path": "metaGut",
+      "summary_manifest": "metaGut/combined/provisional_ui/subexposure_views/yes/Plot/summary_manifest.json",
       "summary_manifest_sha256": "42e03210a1fcc82f6939142072432c8ee0bd2122cdae3930a2383033c1f063b6",
       "generated_at": "2026-09-30T16:40:26.106338+00:00",
       "manifest_modified_at": "2026-10-19T00:54:36.022508+00:00",
-      "cache_root": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaGut/combined/provisional_ui/subexposure_views/yes/Cached_results",
+      "cache_root": "metaGut/combined/provisional_ui/subexposure_views/yes/Cached_results",
       "include_subexposures": "yes",
       "smoking_status": "all",
       "endpoint": "Incidence",
@@ -161,11 +161,11 @@
       "canonical_track": "combined",
       "selection_code": [
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaGut/scripts/build_summary_plots.py",
+          "path": "metaGut/scripts/build_summary_plots.py",
           "sha256": "7e47876aeaff220f5ccbd7e111b557a45e221a5e5989b4e1c60027799a0fca57"
         },
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaGut/meta_analysis.py",
+          "path": "metaGut/meta_analysis.py",
           "sha256": "2bc6619ff7bae6105acaa7851f5aefbe451abd1916e52fe5b0257d37318a45ea"
         }
       ],
@@ -179,12 +179,12 @@
     {
       "id": "metaPee",
       "source_repo": "metaPee",
-      "repository_path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaPee",
-      "summary_manifest": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaPee/combined/provisional_ui/subexposure_views/yes/Plot/summary_manifest.json",
+      "repository_path": "metaPee",
+      "summary_manifest": "metaPee/combined/provisional_ui/subexposure_views/yes/Plot/summary_manifest.json",
       "summary_manifest_sha256": "96116240927b54b27045e7319e5d31a8b74c117b13a28f2e903c5394106455b0",
       "generated_at": "2026-10-04T02:29:10.455722+00:00",
       "manifest_modified_at": "2026-10-19T00:54:51.739567+00:00",
-      "cache_root": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaPee/combined/provisional_ui/subexposure_views/yes/Cached_results",
+      "cache_root": "metaPee/combined/provisional_ui/subexposure_views/yes/Cached_results",
       "include_subexposures": "yes",
       "smoking_status": "all",
       "endpoint": "Incidence",
@@ -192,63 +192,63 @@
       "canonical_track": "combined",
       "selection_code": [
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaPee/scripts/build_summary_plots.py",
+          "path": "metaPee/scripts/build_summary_plots.py",
           "sha256": "ab841d958984f44624f1e0dc1d05d4576c2f79ee0787ab2047917c7b3d7141bb"
         },
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaPee/meta_analysis.py",
+          "path": "metaPee/meta_analysis.py",
           "sha256": "a9292a9eff30e652760178451cdfca497be00ccf2d8a18d4081c4e75b93b38fc"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/app.py",
+          "path": "metaUro/app.py",
           "sha256": "10c618a90dfa420a445066a1e76415f8d3ed9258ed45a1d5508cdeee9f8d3ecf"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/case_counts.py",
+          "path": "metaUro/case_counts.py",
           "sha256": "174f59796e766aa3c097952e1930a7e93ffc41314ce4480faaf8b2e4d225a96d"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/display_localization.py",
+          "path": "metaUro/display_localization.py",
           "sha256": "89e3c3024535c09ec783b52a6ed5a8f0efc47741f3feae0a2ee3f479c80fe326"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/prostate_scopes.py",
+          "path": "metaUro/prostate_scopes.py",
           "sha256": "172c729532be53bb51aa0dfaed82681883c8979a0454bfc07b9fa2c4bf93ef00"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/runtime_code/p_value_guard.py",
+          "path": "metaUro/runtime_code/p_value_guard.py",
           "sha256": "5843d5747e5e9d4ab076bcf06eb28bde91bffb756b3aeefd120cddea822e5f30"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/runtime_code/summary_pi_style.py",
+          "path": "metaUro/runtime_code/summary_pi_style.py",
           "sha256": "d6ed97eb9095b615068d7f1e7f570ad5d9619e4fbe7096b18d24295979875a2d"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/runtime_code/trend_ci_projection.py",
+          "path": "metaUro/runtime_code/trend_ci_projection.py",
           "sha256": "bdf9bab0e708da767577a3dd117e14d6cbcbedf1e757b9de14f8a9c91890a777"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/runtime_code/trend_ci_runtime.py",
+          "path": "metaUro/runtime_code/trend_ci_runtime.py",
           "sha256": "53609cde3b5b43613ed0e4a72d59429da6769004fb14612912acc4bc32a6a934"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/selection_pooling_reasons.py",
+          "path": "metaUro/selection_pooling_reasons.py",
           "sha256": "f91204d7fa178fabb3463deb92765fb6839f1ea1ae3c464b13159447751ef287"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/source_worker.py",
+          "path": "metaUro/source_worker.py",
           "sha256": "9d38d826f84ae50e6ab5ca4494a04fa59fdadb7bd2ae1f74d3f5a4738763de6a"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/study_selection.py",
+          "path": "metaUro/study_selection.py",
           "sha256": "6dbf9944289770be1e5ceef0d7b86fa3a230bd4475e8a2b5aa777e9515e6c8a4"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/summary_corrections.py",
+          "path": "metaUro/summary_corrections.py",
           "sha256": "57702deaec8abaa494fca0576c9b8e77aa789cbdacdf2a527c2c0c9b893ad2f3"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/summary_outputs.py",
+          "path": "metaUro/summary_outputs.py",
           "sha256": "5b32997082ff3504c089a01be0455f3a75d295bf0c4e43df140a13381b0f41cb"
         }
       ],
@@ -291,12 +291,12 @@
     {
       "id": "metaThyroid",
       "source_repo": "metaThyroid",
-      "repository_path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaThyroid",
-      "summary_manifest": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaThyroid/combined/provisional_ui/Plot/subexposures_yes/summary_manifest.json",
+      "repository_path": "metaThyroid",
+      "summary_manifest": "metaThyroid/combined/provisional_ui/Plot/subexposures_yes/summary_manifest.json",
       "summary_manifest_sha256": "e6b4c94fc74b4eecf5fb6c6c7b7137eb35ba22155e37a4297840166000144fbd",
       "generated_at": "2026-09-30T01:17:45.531457+00:00",
       "manifest_modified_at": "2026-10-19T00:54:36.696214+00:00",
-      "cache_root": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaThyroid/combined/provisional_ui/Subexposure_views/yes/Cached_results",
+      "cache_root": "metaThyroid/combined/provisional_ui/Subexposure_views/yes/Cached_results",
       "include_subexposures": "yes",
       "smoking_status": "all",
       "endpoint": "Incidence",
@@ -304,11 +304,11 @@
       "canonical_track": "combined",
       "selection_code": [
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaThyroid/scripts/build_summary_plots.py",
+          "path": "metaThyroid/scripts/build_summary_plots.py",
           "sha256": "418330c726a1510a3b21a35a59f3cfdbf0462d5b824acc2532cce9b11cd1cc70"
         },
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/metaThyroid/meta_analysis.py",
+          "path": "metaThyroid/meta_analysis.py",
           "sha256": "8c9d29c72155a30f4b20132cd32ec4f868ff0335540aa4d6c2811460bf361165"
         }
       ],
@@ -322,12 +322,12 @@
     {
       "id": "MetaVir",
       "source_repo": "MetaVir",
-      "repository_path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/MetaVir",
-      "summary_manifest": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/MetaVir/Plot/subexposures/yes/summary_manifest.json",
+      "repository_path": "MetaVir",
+      "summary_manifest": "MetaVir/Plot/subexposures/yes/summary_manifest.json",
       "summary_manifest_sha256": "5d1c73d8aaa404524db3225d6f2c26a505766c758eb4feb477bb55619097af15",
       "generated_at": "2026-10-19T00:41:44.353511+00:00",
       "manifest_modified_at": "2026-10-19T00:54:58.818230+00:00",
-      "cache_root": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/MetaVir/Subexposure_results/yes",
+      "cache_root": "MetaVir/Subexposure_results/yes",
       "include_subexposures": "yes",
       "smoking_status": "all",
       "endpoint": "Incidence",
@@ -335,63 +335,63 @@
       "canonical_track": "combined",
       "selection_code": [
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/MetaVir/scripts/build_summary_plots.py",
+          "path": "MetaVir/scripts/build_summary_plots.py",
           "sha256": "e463f7cec047f296feedd64b43bdb1b5e027f4cebf149490aa279f0904bd5db3"
         },
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/MetaVir/meta_analysis.py",
+          "path": "MetaVir/meta_analysis.py",
           "sha256": "02c1ed0c13f5403e801de5a6295019a396c8e665276c6208669cca9a4af9e362"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/app.py",
+          "path": "metaUro/app.py",
           "sha256": "10c618a90dfa420a445066a1e76415f8d3ed9258ed45a1d5508cdeee9f8d3ecf"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/case_counts.py",
+          "path": "metaUro/case_counts.py",
           "sha256": "174f59796e766aa3c097952e1930a7e93ffc41314ce4480faaf8b2e4d225a96d"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/display_localization.py",
+          "path": "metaUro/display_localization.py",
           "sha256": "89e3c3024535c09ec783b52a6ed5a8f0efc47741f3feae0a2ee3f479c80fe326"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/prostate_scopes.py",
+          "path": "metaUro/prostate_scopes.py",
           "sha256": "172c729532be53bb51aa0dfaed82681883c8979a0454bfc07b9fa2c4bf93ef00"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/runtime_code/p_value_guard.py",
+          "path": "metaUro/runtime_code/p_value_guard.py",
           "sha256": "5843d5747e5e9d4ab076bcf06eb28bde91bffb756b3aeefd120cddea822e5f30"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/runtime_code/summary_pi_style.py",
+          "path": "metaUro/runtime_code/summary_pi_style.py",
           "sha256": "d6ed97eb9095b615068d7f1e7f570ad5d9619e4fbe7096b18d24295979875a2d"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/runtime_code/trend_ci_projection.py",
+          "path": "metaUro/runtime_code/trend_ci_projection.py",
           "sha256": "bdf9bab0e708da767577a3dd117e14d6cbcbedf1e757b9de14f8a9c91890a777"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/runtime_code/trend_ci_runtime.py",
+          "path": "metaUro/runtime_code/trend_ci_runtime.py",
           "sha256": "53609cde3b5b43613ed0e4a72d59429da6769004fb14612912acc4bc32a6a934"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/selection_pooling_reasons.py",
+          "path": "metaUro/selection_pooling_reasons.py",
           "sha256": "f91204d7fa178fabb3463deb92765fb6839f1ea1ae3c464b13159447751ef287"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/source_worker.py",
+          "path": "metaUro/source_worker.py",
           "sha256": "9d38d826f84ae50e6ab5ca4494a04fa59fdadb7bd2ae1f74d3f5a4738763de6a"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/study_selection.py",
+          "path": "metaUro/study_selection.py",
           "sha256": "6dbf9944289770be1e5ceef0d7b86fa3a230bd4475e8a2b5aa777e9515e6c8a4"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/summary_corrections.py",
+          "path": "metaUro/summary_corrections.py",
           "sha256": "57702deaec8abaa494fca0576c9b8e77aa789cbdacdf2a527c2c0c9b893ad2f3"
         },
         {
-          "path": "/Users/yushushi/Library/CloudStorage/OneDrive-WeillCornellMedicine/metaUro/summary_outputs.py",
+          "path": "metaUro/summary_outputs.py",
           "sha256": "5b32997082ff3504c089a01be0455f3a75d295bf0c4e43df140a13381b0f41cb"
         }
       ],
@@ -434,12 +434,12 @@
     {
       "id": "MetaCutis_et_ Capillus",
       "source_repo": "MetaCutis_et_ Capillus",
-      "repository_path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/MetaCutis_et_ Capillus",
-      "summary_manifest": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/MetaCutis_et_ Capillus/combined/provisional_ui/subexposure_views/yes/Plot/summary_manifest.json",
+      "repository_path": "MetaCutis_et_ Capillus",
+      "summary_manifest": "MetaCutis_et_ Capillus/combined/provisional_ui/subexposure_views/yes/Plot/summary_manifest.json",
       "summary_manifest_sha256": "a7bc9606a2f9eb978d80feb32bfe1f9e9a681477b110c8b407a92fec83bb89df",
       "generated_at": "2026-09-30T01:19:33.714417+00:00",
       "manifest_modified_at": "2026-10-19T00:54:38.292765+00:00",
-      "cache_root": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/MetaCutis_et_ Capillus/combined/provisional_ui/subexposure_views/yes/Cached_results",
+      "cache_root": "MetaCutis_et_ Capillus/combined/provisional_ui/subexposure_views/yes/Cached_results",
       "include_subexposures": "yes",
       "smoking_status": "all",
       "endpoint": "Incidence",
@@ -447,11 +447,11 @@
       "canonical_track": "combined",
       "selection_code": [
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/MetaCutis_et_ Capillus/scripts/build_summary_plots.py",
+          "path": "MetaCutis_et_ Capillus/scripts/build_summary_plots.py",
           "sha256": "553901e4e6f5b553dbb7c7ec05a1270b81ae53330136608fe8d3efda7c8377ec"
         },
         {
-          "path": "/var/folders/r5/9kxkj4757mzfff03y8rjgkp80000gn/T/metaonco-rebuild-ebj2_on8/sources/MetaCutis_et_ Capillus/meta_analysis.py",
+          "path": "MetaCutis_et_ Capillus/meta_analysis.py",
           "sha256": "398998a72e733170865bc1fa3b3d9e484fb97f642da29327b1365006bfaf212f"
         }
       ],

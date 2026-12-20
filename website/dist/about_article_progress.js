@@ -110,7 +110,10 @@
     if (snapshot?.schema_version !== 1 || snapshot.unit !== 'articles') throw new Error('Article snapshot required');
     const stages=snapshot.stage_scope||['R2','R3'];
     if(!Array.isArray(stages)||!stages.length||new Set(stages).size!==stages.length||stages.some(stage=>!['R2','R3'].includes(stage)))throw new Error('Checked stage scope required');
-    return `<div class="article-stage-grid">${stages.map(stage=>stageCard(snapshot.stages?.[stage],stage)).join('')}</div>`;
+    const counts=snapshot.stages?.R2;
+    const coverage=valid(counts?.screening_only) && counts.screening_only>0 ?
+      `<p class="article-stage-note">These counts describe eligibility decisions. For ${number(counts.screening_only)} R2 reports, this snapshot contains only the screening decision because paired extraction was unavailable. When a full-text decision is available, it determines eligibility. The Studies table also requires a sample size.</p>` : '';
+    return `<div class="article-stage-grid">${stages.map(stage=>stageCard(snapshot.stages?.[stage],stage)).join('')}</div>`+coverage;
   }
   return {render,stageCard,stageView,reasons,number,publishedDifferences};
 });

@@ -177,3 +177,56 @@ test('Studies opens with only main treatment types and unfolds a single selected
   picker.open();
   assert.deepEqual(picker.nodes.filter(n=>n.displayed),picker.roots);
 });
+
+function largeFixture() {
+  const { picker, select, doc } = fixture();
+  const pending = new Map(); let serial = 0;
+  doc.defaultView.requestAnimationFrame = callback => { pending.set(++serial, callback); return serial; };
+  doc.defaultView.cancelAnimationFrame = id => pending.delete(id);
+  const entries = [{ label: 'Therapies', value: 'root', depth: 0 },
+    ...Array.from({length: 500}, (_, i) => ({label: 'Drug ' + i, value: 'drug-' + i, depth: 1,
+      search_text: i === 499 ? 'Éxample-Brand' : ''}))];
+  select.textContent = '';
+  for (const entry of [{ value: '', label: 'All' }, ...entries]) {
+    const option = select.appendChild(doc.createElement('option'));
+    option.value = entry.value; option.textContent = entry.label;
+  }
+  picker.refresh(entries, 'All'); picker.open();
+  const search = text => { picker.search.value = text; picker.search.dispatchEvent(new Event('input')); };
+  return { picker, select, doc, pending, search };
+}
+
+test('large pickers skip hidden paths, cancel old draws and select a late alias by keyboard', () => {
+  const { picker, select, pending, search } = largeFixture();
+  assert.equal(picker.visibleChoices.length, 2);
+  assert.ok(picker.nodes.slice(1).every(row => !row.choice));
+  search('drug');
+  assert.ok(picker.visibleChoices.length > 2 && picker.visibleChoices.length < 500);
+  const stale = [...pending.values()][0];
+  assert.ok(stale);
+  search('example brand');
+  assert.equal(pending.size, 0);
+  stale();
+  assert.deepEqual(picker.visibleChoices.map(button => button.textContent), ['All', 'Therapies', 'Drug 499']);
+  key(picker.search, 'Enter');
+  assert.equal(select.value, 'drug-499');
+  assert.equal(picker.caption.textContent, 'Drug 499');
+  assert.equal(picker.list.children.length, 0);
+});
+
+test('large pickers retain complete keyboard navigation, disabled choices, and cancellation on close', () => {
+  const { picker, select, doc, pending, search } = largeFixture();
+  select.options.find(option => option.value === 'drug-499').disabled = true;
+  picker.sync();
+  search('drug');
+  key(picker.allChoice, 'End');
+  assert.equal(doc.activeElement.textContent, 'Drug 498');
+  assert.equal(pending.size, 0);
+  assert.equal(picker.visibleChoices.length, 502);
+  search('d');
+  assert.equal(pending.size, 1);
+  picker.close(false);
+  assert.equal(pending.size, 0);
+  picker.open();
+  assert.equal(picker.visibleChoices.length, 2);
+});

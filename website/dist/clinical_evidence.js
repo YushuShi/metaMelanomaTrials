@@ -12,7 +12,7 @@
     need(payload.evidence_registry&&typeof payload.evidence_registry==='object'&&!Array.isArray(payload.evidence_registry),'Clinical source registry required');
     const pmids=new Set(),results=new Set();
     for(const article of payload.articles){
-      need(/^\d+$/.test(article.pmid)&&/^report-[a-f0-9]{24}$/.test(article.report_id)&&!pmids.has(article.pmid)&&['retain','exclude','unclear'].includes(article.current_screening_status),'Unique PMID/stage decision required');pmids.add(article.pmid);
+      need((/^\d+$/.test(article.pmid)||(/^10\.\d{4,9}\/[-._;()/:a-zA-Z0-9]+$/.test(article.doi)&&article.pmid==='doi:'+article.doi.toLowerCase()))&&/^report-[a-f0-9]{24}$/.test(article.report_id)&&!pmids.has(article.pmid)&&['retain','exclude','unclear'].includes(article.current_screening_status),'Unique PMID/stage decision required');pmids.add(article.pmid);
       need(typeof article.current_main_eligible==='boolean'&&article.current_main_eligible===(article.current_screening_status==='retain'&&!article.publication_hold),'Clinical article eligibility differs');
       for(const key of ['quantitative_results','sample_size_records','comparisons','reviews'])need(Array.isArray(article[key]),'Clinical graph arrays required');
       for(const row of article.quantitative_results){

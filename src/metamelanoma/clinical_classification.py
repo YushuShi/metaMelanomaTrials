@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 
+from .quantitative_parts import load_snapshot
 from .io import atomic_bytes, canonical, digest, owned
 
 SCHEMA_VERSION = 1
@@ -431,7 +432,7 @@ def build(payload, *, source_file_sha256):
 def write(root, payload=None, *, source_bytes=None):
     root=Path(root).resolve()
     source_bytes=owned(root,SOURCE).read_bytes() if source_bytes is None else source_bytes
-    payload=json.loads(source_bytes) if payload is None else payload
+    payload=load_snapshot(owned(root,SOURCE),manifest_bytes=source_bytes) if payload is None else payload
     result=build(payload,source_file_sha256=digest(source_bytes));content=canonical(result)
     archive=owned(root,'data/current/clinical_classifications/'+CLASSIFICATION_VERSION+'/'+digest(content)+'.json')
     if archive.exists() and archive.read_bytes()!=content:raise ValueError('Classification history hash collision')

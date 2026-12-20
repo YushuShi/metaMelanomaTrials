@@ -38,8 +38,17 @@ OUTPUT_INITIAL = 32768
 OUTPUT_CEILING = 65536
 PILOT_SIZE = 254
 REVIEWED_COHORT_SIZE = 2538
-PRODUCERS = ('reextraction.py', 'quantitative.py', 'transport.py', 'gateway.py',
+PRODUCERS = ('reextraction.py', 'quantitative.py', 'r2_contract.py', 'r2_v2.py', 'r2_v3.py', 'transport.py', 'gateway.py',
              'accounting.py', 'screening.py', 'schema.py', 'normalization.py', 'io.py')
+
+
+def validate_review(task, payload, source):
+    contract = task['body']['text']['format']['schema']
+    if 'quantitative_review' in contract['properties']:
+        if 'source_names' not in contract['$defs']['node']['properties']:
+            return quantitative.validate(payload, source, require_quantitative=True, contract_version='v2')
+        return quantitative.validate(payload, source, require_quantitative=True)
+    return quantitative.validate(payload, source)
 
 
 def immutable_json(root, path, value):
@@ -450,6 +459,7 @@ class CompactGatewayTransport(GatewayTransport):
                 or meta.get('max_output_tokens_ceiling') != OUTPUT_CEILING or meta.get('wire_ceiling_bytes') != WIRE_CEILING):
             raise ValueError('Exact compact Cornell R2 task required')
         body = task.get('body') or {}
+        quantitative.r2_v3.verify_prompt_core(body.get('instructions'))
         cap = body.get('max_output_tokens')
         if type(cap) is not int or not OUTPUT_INITIAL <= cap <= OUTPUT_CEILING:
             raise ValueError('Explicit bounded extraction output required')
@@ -777,7 +787,7 @@ class PilotJournal:
                 result['artifacts']['result'] = reference(self.root, saved)
                 result['artifacts']['receipt'] = reference(self.root, receipt)
                 source = verified_json(self.root, task['metadata']['source_ref'])
-                validated = quantitative.validate(result['payload'], source) if result.get('status') == 'completed' else None
+                validated = validate_review(task, result['payload'], source) if result.get('status') == 'completed' else None
                 self.finish(task, record, result, validated)
             else:
                 # A reservation may have passed the send boundary before process loss.
@@ -899,7 +909,7 @@ def amend_producers(root, plan_ref, reason, *, revalidate=True):
                     if reference(root, ref['path']) != ref:
                         raise ValueError('Original native response changed before revalidation')
                 source = verified_json(root, task['metadata']['source_ref'])
-                validated = quantitative.validate(native['payload'], source)
+                validated = validate_review(task, native['payload'], source)
                 output = _save_validation(journal, task, record['attempt_id'], native, validated)
                 old_output = json.loads(row['result_ref_json']) if row['result_ref_json'] else None
                 state = ('complete_with_issues' if validated.get('issues') else 'complete') if validated.get('valid') else 'validation_hold'
@@ -1187,7 +1197,7 @@ def run(root, plan_ref, *, workers=16, limit=None, pmids=None, transport=None, o
                     limiter.observe(result); validated = None
                     if result.get('status') == 'completed':
                         try:
-                            validated = quantitative.validate(result['payload'], verified_json(root, task['metadata']['source_ref']))
+                            validated = validate_review(task, result['payload'], verified_json(root, task['metadata']['source_ref']))
                         except Exception as exc:
                             validated = {'valid': False, 'issues': [], 'global_errors': [type(exc).__name__]}
                     retry_at = None; next_cap = record['output_limit']

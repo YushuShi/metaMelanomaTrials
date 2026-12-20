@@ -340,3 +340,29 @@ def validate(payload, source, catalog=None, *, registered_encodings=None, reques
         'held_facts': sum(r['status'] == 'held' for r in result['fact_results'])}
     # A pure field validator cannot certify article-wide coverage or pooling.
     return result
+
+
+def r2_quantitative_errors(view):
+    """Check the structured facts and explicit, source-cited domain dispositions."""
+    errors = list(view['field_coverage_errors'])
+    payload = view['normalized_payload']
+    domains = {row['domain']: row for row in payload['field_coverage']}
+    good_ids = {item['evidence_id'] for item in view['evidence'] if item['is_target']}
+    for domain in ('efficacy_outcomes', 'safety_outcomes'):
+        coverage = domains.get(domain, {})
+        observed = [f for f in view['validated_facts'] if f['domain'] == domain and
+                    f['status'] == 'reported' and f['scope'] == 'observed' and
+                    f['evidence_origin'] == 'own_report_results']
+        if any(n['value'] is not None or n['qualifier'] == 'not_reached'
+               for f in observed for n in f['numbers']):
+            if coverage.get('status') != 'reviewed':
+                errors.append(domain + ': source-validated numerical outcome requires reviewed coverage')
+            continue
+        reason = ' '.join(coverage.get('reason', '').casefold().split())
+        explicit = (coverage.get('status') in ('not_reported_in_supplied_source', 'not_separable')
+                    or coverage.get('status') == 'not_applicable' and payload['decision']['status'] == 'exclude'
+                    or coverage.get('status') == 'reviewed' and reason.startswith('no quantitative outcome reported'))
+        ids = coverage.get('evidence_ids', [])
+        if not explicit or not reason or not ids or not set(ids) <= good_ids:
+            errors.append(domain + ': requires a numerical outcome or an explicit source-cited absence reason')
+    return errors

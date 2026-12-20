@@ -56,7 +56,7 @@ function publish(root){
     'website/dist/treatment_network_model.js','website/dist/treatment_network_cache.js','website/dist/treatment_network_evidence.js');
   const atomic=(name,data)=>{const file=path.join(dir,name),temp=file+'.tmp-'+process.pid;fs.writeFileSync(temp,data);fs.renameSync(temp,file);};
   const studyHashes={};
-  if(quantitative.mode==='pilot' && quantitative.publication_ready && quantitative.clinical_evidence?.articles) {
+  if(quantitative.mode==='pilot' && quantitative.publication_ready && (quantitative.clinical_evidence?.articles||quantitative.quantitative_parts)) {
     execFileSync('python3',[path.join(root,'website/scripts/single_arm_denominators.py'),root]);
     const receipt=JSON.parse(execFileSync(process.execPath,[path.join(root,'website/scripts/study_browse_defaults.cjs'),root],{encoding:'utf8'}));
     Object.assign(studyHashes,receipt.hashes);

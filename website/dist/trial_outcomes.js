@@ -169,10 +169,11 @@
     const lanes = joined ? [rows] : rows.map(r=>[r]);
     const papers = [...new Map(rows.map(r => [r.pmid,r])).values()];
     const citations = papers.map(r => {
-      const url = 'https://pubmed.ncbi.nlm.nih.gov/'+encodeURIComponent(r.pmid)+'/';
+      const doi = String(r.pmid).startsWith('doi:') ? String(r.pmid).slice(4) : '';
+      const url = doi ? 'https://doi.org/'+encodeURI(doi) : 'https://pubmed.ncbi.nlm.nih.gov/'+encodeURIComponent(r.pmid)+'/';
       const target = ' href="'+url+'" target="_blank" rel="noopener noreferrer"';
       return '<div class="to-publication">'+(r.author ? '<a class="to-pub-author"'+target+'>'+escape(r.author)+'</a>' : '<span>Author unavailable</span>')+
-        '<a class="to-pmid"'+target+'>PMID '+escape(r.pmid)+'</a>'+
+        '<a class="to-pmid"'+target+'>'+escape(doi?'DOI '+doi:'PMID '+r.pmid)+'</a>'+
         (papers.length>1 ? '<small>'+attribution(r)+'</small>' : '')+'</div>';
     }).join('');
     const years = papers.map(r => '<div>'+escape(publishedYear(r) ?? '—')+'</div>').join('');

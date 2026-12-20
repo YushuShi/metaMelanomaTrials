@@ -26,7 +26,7 @@ RESOURCES = ['pipeline.py', REGISTRY, GENERATED_REGISTRY,
     'website/scripts/build_new_findings.cjs', 'website/scripts/new_findings_dates.py',
     'website/scripts/treatment_normalization.cjs', 'website/scripts/build_drug_type_review.cjs', 'website/scripts/regimen_projection.cjs', 'website/scripts/treatment_map.cjs', 'website/scripts/treatment_map_model.cjs', 'website/scripts/treatment_map_evidence.cjs', 'website/scripts/treatment_map_cohorts.cjs', 'website/scripts/treatment_map_membership.cjs',
     *[str(path.relative_to(REPO)) for path in (REPO/'website/dist').glob('*.js') if path != REPO/GENERATED_REGISTRY],
-    *['src/metamelanoma/'+name+'.py' for name in ('__init__','cli','io','treatment_normalization','treatment_map',
+    *['src/metamelanoma/'+name+'.py' for name in ('__init__','cli','io','quantitative_parts','treatment_normalization','treatment_map',
         'binary_effects','binary_count_recovery','source_preference','quantitative_export','screening','schema')]]
 
 

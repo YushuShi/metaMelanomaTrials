@@ -21,12 +21,12 @@ function parseCSV(csv){
 }
 test('separate sample-size and effect/CI fields preserve the reported values without default CI invention',()=>{
   const s=study(),before=JSON.stringify(s),match=charts.filterStudies([s])[0],data=charts.studyTableData(match);
-  assert.equal(data.entries[0].sample_size,'17');assert.equal(data.entries[0].effect,'0.8 (0.6–1.1)');
+  assert.equal(data.entries[0].sample_size,'17');assert.equal(data.entries[0].effect,'0.800 (0.600–1.100)');
   assert.doesNotMatch(data.entries[0].effect,/N |95/);assert.equal(JSON.stringify(s),before);
   const row=s.details.quantitative_results[0];row.ci_lower=null;row.ci_upper=null;
-  assert.equal(charts.studyTableData(charts.filterStudies([s])[0]).entries[0].effect,'0.8');
+  assert.equal(charts.studyTableData(charts.filterStudies([s])[0]).entries[0].effect,'0.800');
   row.ci_lower=number(.5);row.ci_upper=number(1.2);row.confidence_level=number(90,'%');
-  assert.match(charts.tableValue(row),/^0.8 \(.+; approximate 95% CI, converted\)$/);
+  assert.match(charts.tableValue(row),/^0\.800 \(.+; approximate 95% CI, converted\)$/);
   assert.match(charts.studyTableCSV(charts.filterStudies([s])),/approximate 95% CI, converted/);
   assert.equal(row.ci_lower.value,.5);assert.equal(row.ci_upper.value,1.2);assert.equal(row.confidence_level.value,90);
 });
@@ -41,10 +41,10 @@ test('randomized participants remain the scoped fallback and zero remains a real
 test('unsupported non95 intervals show the estimate and unavailable 95% CI in the main table and CSV while source bounds remain intact',()=>{
   const s=study(),row=s.details.quantitative_results[0];row.confidence_level=number(90,'%');row.ci_method='exact conditional';
   const before=JSON.stringify(row),matches=charts.filterStudies([s]);
-  assert.equal(charts.tableValue(row),'0.8 (95% CI unavailable)');
-  const exported=parseCSV(charts.studyTableCSV(matches));assert.equal(exported[1][11],'OS · HR: 0.8 (95% CI unavailable)');
-  assert.doesNotMatch(exported[1][11],/0.6–1.1|90/);assert.equal(JSON.stringify(row),before);
-  assert.equal(charts.tableValue({...row,measure:'median',ci_method:null}),'0.8 (95% CI unavailable)');
+  assert.equal(charts.tableValue(row),'0.800 (95% CI unavailable)');
+  const exported=parseCSV(charts.studyTableCSV(matches));assert.equal(exported[1][11],'OS · HR: 0.800 (95% CI unavailable)');
+  assert.doesNotMatch(exported[1][11],/0\.6(?:00)?–1\.1(?:00)?|90/);assert.equal(JSON.stringify(row),before);
+  assert.equal(charts.tableValue({...row,measure:'median',ci_method:null}),'0.800 (95% CI unavailable)');
 });
 test('a population-bound melanoma count survives unrelated mixed-cancer context through filtering and CSV',()=>{
   const s=study(),registry={POP:{supporting_quote:'The study enrolled 30 patients with melanoma.'}};
@@ -69,8 +69,8 @@ test('CSV contains every visible study and all its known-N outcomes beyond page 
   const matches=charts.sortStudyRows(charts.filterStudies(studies,{endpoint:'overall_survival',measure:'HR'}),'year','desc');
   const rows=parseCSV(charts.studyTableCSV(matches));assert.equal(rows.length,14);assert.equal(rows[1][3],'13');assert.equal(rows.at(-1)[3],'1');
   assert.deepEqual(rows[0],['Study','First author','Year','PMID','Trial name','NCT number','Group','Comparator','Intervention','Result','Sample size','Effect size (CI)']);
-  assert.equal(rows[1][10],'17');assert.equal(rows[1][11],'OS · HR: 0.8 (0.6–1.1)');
-  assert.equal((rows.at(-1)[11].match(/OS · HR:/g)||[]).length,5);for(const estimate of ['0.8','0.72','0.73','0.74','0.75'])assert(rows.at(-1)[11].includes(`OS · HR: ${estimate} (0.6–1.1)`));
+  assert.equal(rows[1][10],'17');assert.equal(rows[1][11],'OS · HR: 0.800 (0.600–1.100)');
+  assert.equal((rows.at(-1)[11].match(/OS · HR:/g)||[]).length,5);for(const estimate of ['0.800','0.720','0.730','0.740','0.750'])assert(rows.at(-1)[11].includes(`OS · HR: ${estimate} (0.600–1.100)`));
   assert(!rows.some(row=>row[3]==='14'));assert.doesNotMatch(rows.at(-1)[11],/0\.99/);assert(matches.some(match=>match.study.pmid==='14'));assert(charts.studyTableData(matches.at(-1)).entries.some(entry=>entry.result.result_id==='unknownN'&&entry.sample_size==='NA'));
   assert.equal(charts.studyTableData(matches.at(-1),{limit:3}).entries.length,3);
   assert.equal(parseCSV(charts.studyTableCSV(charts.filterStudies(studies,{endpoint:'response'}))).length,1);
@@ -85,7 +85,7 @@ test('CSV never exchanges sample sizes or numerical records between comparison r
   const s=study(),r=structuredClone(s.details.quantitative_results[0]);r.result_id='R2';r.comparison_id='C2';r.analysis_n=number(42,'patients');r.estimate=number(.4);
   s.comparisons.push({...s.comparisons[0],comparison_id:'C2',comparator_label:'Pembrolizumab',intervention_label:'Dacarbazine',result_ids:['R2']});s.details.quantitative_results.push(r);
   const before=JSON.stringify(s),rows=parseCSV(charts.studyTableCSV(charts.filterStudies([s])));
-  assert.deepEqual(rows.slice(1).map(row=>[row[7],row[10],row[11]]),[['Nivolumab','17','OS · HR: 0.8 (0.6–1.1)'],['Pembrolizumab','42','OS · HR: 0.4 (0.6–1.1)']]);
+  assert.deepEqual(rows.slice(1).map(row=>[row[7],row[10],row[11]]),[['Nivolumab','17','OS · HR: 0.800 (0.600–1.100)'],['Pembrolizumab','42','OS · HR: 0.400 (0.600–1.100)']]);
   assert.equal(JSON.stringify(s),before);
 });
 test('download button creates a CSV file from every filtered page in the current sort order',async()=>{

@@ -288,7 +288,7 @@ function publish(root){
   const graph=fs.existsSync(graphPath)||fs.existsSync(graphPath+'.gz')?JSON.parse(read(graphPath)):null;
   const hash=crypto.createHash('sha256').update(source).digest('hex');
   if(graph?.metadata?.source_file_sha256 && graph.metadata.source_file_sha256!==hash)throw Error('Treatment map belongs to a different quantitative release');
-  const payload={...build(JSON.parse(source),graph),source_file_sha256:hash};
+  const payload={...build(require('../dist/quantitative_extraction.js').readSnapshot(JSON.parse(source),dir),graph),source_file_sha256:hash};
   const file=path.join(dir,'underpowered_studies.json'),temp=`${file}.${process.pid}.tmp`;
   fs.writeFileSync(temp,JSON.stringify(payload)+'\n');fs.renameSync(temp,file);
   return {rows:payload.rows.length, default_rows:matchingRows(payload,0.8).length};

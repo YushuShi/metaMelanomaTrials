@@ -58,9 +58,10 @@ def review(source, catalog, payload):
 
 
 class RegimenContractTests(unittest.TestCase):
-    def test_current_requests_require_structured_fields_and_exact_owned_spans(self):
+    def test_archived_graph_requests_require_structured_fields_and_exact_owned_spans(self):
         source, catalog, payload = fixture()
-        body = screening.request_body(source)
+        body = screening.request_body(source, recorded_schema=schema.report_schema(catalog, source=source, structured=True),
+                                      recorded_instructions=screening.PROMPT)
         contract = body['text']['format']['schema']
         self.assertIn('arm_regimens', contract['required'])
         self.assertIn('contrast_id', contract['$defs']['fact']['required'])

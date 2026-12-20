@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 from .binary_effects import network_boundary_effects
+from .quantitative_parts import load_snapshot
 from .io import atomic_bytes, canonical, digest, owned
 
 PUBLIC = 'website/dist/data/treatment_map.json'
@@ -33,7 +34,10 @@ def build(root, payload, *, normalizations, registry, source_bytes, source_path)
     if normalizations.get('source_file_sha256') != source_hash:
         raise ValueError('Treatment map source and prepared treatments disagree')
     code = {relative: owned(root, relative).read_bytes() for relative in CODE_PATHS}
-    request = {'registry': registry, 'quantitative': payload, 'normalizations': normalizations,
+    # For a sharded publication send only the digest-bound manifest. Node
+    # reloads and verifies each part instead of parsing a >512 MiB JSON string.
+    source = json.loads(source_bytes) if payload.get('quantitative_parts') else payload
+    request = {'registry': registry, 'quantitative': source, 'normalizations': normalizations,
         'source_path': source_path, 'source_file_sha256': source_hash,
         'network_boundary_effects': network_boundary_effects(payload)}
     # Stream the large retained source to a private temporary input instead of
@@ -102,7 +106,7 @@ def reconcile(root, *, dry_run=False, audit_dir=None):
         source = owned(root, SOURCE).read_bytes()
         treatments = owned(root, NORMALIZATIONS).read_bytes()
         registry = owned(root, REGISTRY).read_bytes()
-        result = build(root, json.loads(source), normalizations=json.loads(treatments),
+        result = build(root, load_snapshot(owned(root,SOURCE),manifest_bytes=source), normalizations=json.loads(treatments),
             registry=json.loads(registry), source_bytes=source, source_path=SOURCE)
         for relative, before in ((SOURCE, source), (NORMALIZATIONS, treatments), (REGISTRY, registry)):
             if owned(root, relative).read_bytes() != before:

@@ -151,10 +151,48 @@
     if(!row.comparisons?.length&&!output.intervention_label){output.intervention_label=node.label;output.intervention_definition=null;output.is_add_on=false;}
     return output;
   }
-  function independentStudyIds(rows){return new Set(rows.flatMap(match=>match.node_memberships.filter(m=>m.independent_cohort_count_eligible===true).map(independentKey).filter(Boolean)));}
+  function independentStudyIds(rows){return new Set(rows.flatMap(match=>match.prepared_independent_ids??match.node_memberships.filter(m=>m.independent_cohort_count_eligible===true).map(independentKey).filter(Boolean)));}
+  function endpoints(rows,api){
+    const keys=new Set();
+    for(const match of rows)for(const result of match.results){
+      const endpoint=api.displayEndpointFamily(result);
+      if(endpoint&&api.resultMatches(result,{endpoint}))keys.add(endpoint);
+    }
+    return [...keys];
+  }
+  // Each endpoint is rebuilt by the same exact-membership engine at publication.
+  // Decode only the active selection, sharing report metadata and repeated cells.
+  function preparedRows(prepared,endpoint=''){
+    const view=prepared.views.find(item=>item.endpoint===endpoint);
+    if(!view)throw new Error('Missing prepared study selection.');
+    return view.rows.map(({report,independent,related,contrasts})=>({
+      ...prepared.reports[report],prepared_independent_ids:independent,related_report_count:related,
+      node_id:prepared.node,exact_node_membership:true,
+      presentation_rows:contrasts.map(i=>prepared.contrasts[i])
+    }));
+  }
+  let previewIndex;
+  async function loadPreview(node,graph,fetchJson,indexHash){
+    const digest=/^[0-9a-f]{64}$/;
+    if(!digest.test(indexHash)||!graph?.content_sha256||!graph.metadata?.source_file_sha256)return null;
+    const dir='./data/node_study_previews/';
+    try{
+      if(previewIndex?.hash!==indexHash)previewIndex={hash:indexHash,data:fetchJson(dir+'index.json',indexHash)};
+      const index=await previewIndex.data;
+      if(index.schema!==1||index.graph!==graph.content_sha256||index.source!==graph.metadata.source_file_sha256)return null;
+      const item=index.nodes[node.id];
+      if(!item||!/^node_\d+\.json$/.test(item.file)||!digest.test(item.sha256))return null;
+      const data=await fetchJson(dir+item.file,item.sha256);
+      return data.node===node.id&&data.graph===index.graph&&data.schema===index.schema?data:null;
+    }catch{
+      if(previewIndex?.hash===indexHash)previewIndex=null;
+      return null;
+    }
+  }
   function mount(root,options){
-    const {node,api,renderRows,download}=options,doc=root.ownerDocument;
-    const all=matches(options.studies,options.memberships,node,api,options),state={sort:'year',order:'desc',trialsOnly:false,page:1,endpoint:''},pageSize=10;
+    const {node,api,renderRows,download,prepared}=options,doc=root.ownerDocument;
+    const rowsFor=endpoint=>prepared?preparedRows(prepared,endpoint):matches(options.studies,options.memberships,node,api,{...options,endpoint});
+    const all=rowsFor(''),state={sort:'year',order:'desc',trialsOnly:false,page:1,endpoint:''},pageSize=10;
     const endpointMatches=new Map([['',all]]);
     const make=(tag,parent,text,className)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;parent.appendChild(el);return el;};
     root.replaceChildren();root.classList.add('tm-node-studies');root.dataset.nodeId=node.id;
@@ -165,13 +203,7 @@
     const endpointSelect=make('select',endpointField);
     endpointSelect.setAttribute('aria-label','Study list endpoint');
     const allEndpoints=make('option',endpointSelect,'All endpoints');allEndpoints.value='';
-    const endpointKeys=new Set();
-    for(const match of all){
-      for(const result of match.results){
-        const endpoint=api.displayEndpointFamily(result);
-        if(endpoint&&api.resultMatches(result,{endpoint}))endpointKeys.add(endpoint);
-      }
-    }
+    const endpointKeys=prepared?prepared.views.map(item=>item.endpoint).filter(Boolean):endpoints(all,api);
     for(const endpoint of endpointKeys){
       const option=make('option',endpointSelect,api.endpointOptionLabel(endpoint));
       option.value=endpoint;
@@ -184,10 +216,10 @@
     const body=make('tbody',table),footer=make('div',root,undefined,'main-articles-footer'),range=make('span',footer),nav=make('nav',footer,undefined,'main-articles-pagination'),previous=make('button',nav,'Previous','secondary-button'),page=make('span',nav),next=make('button',nav,'Next','secondary-button');previous.type=next.type='button';
     function selected(){
       if(!endpointMatches.has(state.endpoint)){
-        endpointMatches.set(state.endpoint,matches(options.studies,options.memberships,node,api,{...options,endpoint:state.endpoint}));
+        endpointMatches.set(state.endpoint,rowsFor(state.endpoint));
       }
       const rows=endpointMatches.get(state.endpoint);
-      return api.sortStudyRows(state.trialsOnly?rows.filter(match=>api.studyDesignInfo(match.study).is_trial):rows,state.sort,state.order);
+      return api.sortStudyRows(state.trialsOnly?rows.filter(match=>match.prepared_is_trial??api.studyDesignInfo(match.study).is_trial):rows,state.sort,state.order);
     }
     function render(){
       const rows=selected(),pages=Math.max(1,Math.ceil(rows.length/pageSize));state.page=Math.min(state.page,pages);const first=(state.page-1)*pageSize;
@@ -202,5 +234,5 @@
     trials.addEventListener('click',()=>{state.trialsOnly=!state.trialsOnly;state.page=1;render();});previous.addEventListener('click',()=>{state.page--;render();});next.addEventListener('click',()=>{state.page++;render();});csv.addEventListener('click',()=>download(api.studyTableCSV(selected(),{...options,include_missing_n:true}),node));
     render();return {matches:all,render,destroy(){root.replaceChildren();}};
   }
-  return Object.freeze({sourceMatches,filterIndex,matchingNodes,subsetStudy,matches,counterpartCounts,independentStudyIds,mount});
+  return Object.freeze({sourceMatches,filterIndex,matchingNodes,subsetStudy,matches,counterpartCounts,independentStudyIds,endpoints,preparedRows,loadPreview,mount});
 });

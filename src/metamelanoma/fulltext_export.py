@@ -278,12 +278,13 @@ def _supplement(old, new, links, old_record, new_record, catalog, source_spans):
     return actions
 
 
-def merge_fulltext_article(existing, registry, citation, result, r2_record, drug_catalog, report_complete):
+def merge_fulltext_article(existing, registry, citation, result, r2_record, drug_catalog, report_complete, *, source_catalog=None):
     """Merge two source-bound stage projections using the same display reconciliation."""
     pmid = citation['pmid']
     record = result['validation']['record']
     actions = []
-    incoming, evidence = project_article(citation, result, allow_fulltext=True)
+    catalog = catalog_for(result["source"]) if source_catalog is None else source_catalog
+    incoming, evidence = project_article(citation, result, allow_fulltext=True, source_catalog=catalog)
     links = record.get('r2_links', [])
     uses = {key: Counter((link['section'], link[key]) for link in links) for key in ('r2_id', 'r3_id')}
     safe_links = []
@@ -294,7 +295,7 @@ def merge_fulltext_article(existing, registry, citation, result, r2_record, drug
             safe_links.append(link)
     actions.extend({'pmid': pmid, **action} for action in _supplement(existing, incoming,
         safe_links, r2_record, record, drug_catalog or {},
-        {s['span_id']: s['text'] for s in catalog_for(result['source'])['spans']}))
+        {s['span_id']: s['text'] for s in catalog['spans']}))
     for key, value in evidence.items():
         prior = registry.get(key)
         if prior is not None and prior != value:
@@ -308,7 +309,7 @@ def merge_fulltext_article(existing, registry, citation, result, r2_record, drug
     existing['R3_report_complete'] = report_complete
     for row in existing['quantitative_results']:
         row['main_result_eligible'] = bool(existing['current_main_eligible'] and not row.get('display_duplicate_of') and
-            row.get('population', {}).get('population_scope') == 'melanoma' and numeric(row['estimate']['value']))
+            (row.get('population') or {}).get('population_scope') == 'melanoma' and numeric(row['estimate']['value']))
     for row in existing['sample_size_records']:
         row['main_result_eligible'] = bool(existing['current_main_eligible'] and not row.get('display_duplicate_of'))
     visible_ids = {row['result_id'] for row in existing['quantitative_results'] if row['main_result_eligible']}

@@ -13,7 +13,8 @@ test('both stages show precisely the same five metrics',()=>{
 test('unclear tables contain only PMID and exact reason, never excluded reports or titles',()=>{
  const html=api.render(snapshot).split('<section class="panel published-outcome-review"')[0];assert.equal((html.match(/<th>PMID<\/th><th>Reason<\/th>/g)||[]).length,2);
  assert.equal((html.match(/<tr><td>/g)||[]).length,snapshot.stages.R2.unclear+snapshot.stages.R3.unclear);
- for(const pmid of ['34771668','36230688'])assert.match(html,new RegExp('pubmed.ncbi.nlm.nih.gov/'+pmid));
+ const shown=[...html.matchAll(/href="https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/(\d+)\/"/g)].map(m=>m[1]);
+ assert.deepEqual(shown,[...snapshot.stages.R2.unclear_reports,...snapshot.stages.R3.unclear_reports].map(r=>String(r.pmid)));
  const r3=html.slice(html.indexOf('<h2>R3'));
  for(const pmid of ['38459020','39762076','39737219'])assert.doesNotMatch(r3,new RegExp(pmid));
  assert.doesNotMatch(html,/<th>Article|<th>Full text|data-open=/);

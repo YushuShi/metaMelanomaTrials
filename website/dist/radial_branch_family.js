@@ -22,11 +22,23 @@
     other: ['Other / unclassified', 'M0-9 9 0 0 9-9 0Z'],
   };
   const compare = (a,b) => a.localeCompare(b, 'en');
+  // Use the same single primary mechanism as the overview annulus. A multi-target
+  // drug occupies one position, and an unclassified drug stays in its broad class.
+  function agentOrder(model) {
+    const categories = Object.keys(classes);
+    const rank = agent => categories.indexOf(Object.hasOwn(classes,agent?.broad_category) ? agent.broad_category : 'other');
+    const group = agent => agent?.radial_subgroup?.id || agent?.class_id || '';
+    return (a,b) => {
+      const left = model.byAgent.get(a), right = model.byAgent.get(b);
+      return rank(left) - rank(right) || compare(group(left),group(right))
+        || compare(left?.label || a,right?.label || b) || compare(a,b);
+    };
+  }
   function buildFamily(model, tree, branchId) {
     const base = model.byId.get(branchId);
     if (!base?.components.length) return null;
     const core = { depth: 0, children: [], regimenId: base.id, uses: new Set([base.id]) };
-    const paths = new Map([[base.id, [core]]]), vertices = [];
+    const paths = new Map([[base.id, [core]]]);
     // The source tree already excludes alternative courses, external comparators and
     // unsupported combinations and prefers the closest observed subset as parent.
     const regimens = tree.nodes.filter(n => n.id !== base.id && n.type === 'combination' && base.components.every(id => n.components.includes(id)))
@@ -43,7 +55,7 @@
         if (!vertex) {
           vertex = {agentId, depth: prefix.depth + 1, parent: prefix, children: [], regimenId: null, uses: new Set()};
           prefix.children.push(vertex);
-          vertices.push(vertex);
+          vertex.subgroup = model.byAgent.get(agentId)?.radial_subgroup?.id;
         }
         path.push(vertex);
       }
@@ -51,6 +63,14 @@
       for (const v of path) v.uses.add(regimen.id);
       paths.set(regimen.id, path);
     }
+    // Preserve the observed paths and their placeholder components. Only order
+    // siblings, then follow that same clockwise order for keyboard navigation.
+    const order = agentOrder(model), queue = [core];
+    for (const parent of queue) {
+      parent.children.sort((a,b) => order(a.agentId,b.agentId));
+      queue.push(...parent.children);
+    }
+    const vertices = queue.slice(1);
     return {base, core, vertices, paths, rings: Math.max(0, ...vertices.map(v => v.depth))};
   }
 
@@ -64,18 +84,53 @@
     }
     weigh(core);
     const firstRadius = Math.max(136, core.children.length * 10.5, base.components.length * 32 + 56);
-    const radius = depth => firstRadius + (depth - 1) * 98;
+    const ringsRadii = Array.from({length:rings + 1}, (_,depth) => firstRadius + (depth - 1) * 98);
+    const radius = depth => ringsRadii[depth];
     function place(parent, start, span) {
-      const sum = parent.children.reduce((s, child) => s + child.weight, 0);
-      for (const child of parent.children) {
-        const sector = span * child.weight / sum, angle = start + sector / 2;
-        child.x = radius(child.depth) * Math.cos(angle);
-        child.y = radius(child.depth) * Math.sin(angle);
-        place(child, start, sector);
-        start += sector;
+      const siblings = parent.children;
+      if (!siblings.length) return;
+      const unit = span / siblings.reduce((s, child) => s + child.weight, 0);
+      const r = radius(parent.depth + 1);
+      for (let i = 0; i < siblings.length;) {
+        const subgroup = siblings[i].subgroup;
+        let end = i + 1, weight = siblings[i].weight;
+        while (subgroup && end < siblings.length && siblings[end].subgroup === subgroup) {
+          weight += siblings[end++].weight;
+        }
+        // In a sparse ring, consecutive siblings could still be opposite each
+        // other. Centre the shared mechanism in its allotted wedge, with about
+        // two disc diameters per unit of subtree weight. Never expand a wedge.
+        const step = end - i > 1 ? Math.min(unit, 84 / r) : unit;
+        let cursor = start + (unit - step) * weight / 2;
+        for (; i < end; i++) {
+          const child = siblings[i], sector = step * child.weight, angle = cursor + sector / 2;
+          child.x = r * Math.cos(angle);
+          child.y = r * Math.sin(angle);
+          place(child, cursor, sector);
+          cursor += sector;
+        }
+        start += unit * weight;
       }
     }
     place(core, -Math.PI * .5, 2 * Math.PI);
+    // Crowded nested families may need extra space even after the first ring
+    // fits. Keep mechanism angles fixed and expand only the affected rings.
+    for (let depth=1; depth<=rings; depth++) {
+      const ring = vertices.filter(v=>v.depth===depth);
+      const original = radius(depth);
+      let required = depth===1 ? original : Math.max(original, radius(depth-1)+98);
+      for (let i=0; i<ring.length; i++) for (let j=0; j<i; j++) {
+        const gap = Math.hypot(ring[i].x-ring[j].x,ring[i].y-ring[j].y);
+        if (gap>0 && gap<50) required=Math.max(required,original*50/gap);
+      }
+      if (required>original) {
+        ringsRadii[depth]=required;
+        for (const vertex of ring) {
+          vertex.x*=required/original;
+          vertex.y*=required/original;
+        }
+      }
+    }
     const centerIds = base.components;
     const spread = centerIds.length > 1 ? Math.max(38, centerIds.length * 14) : 0;
     const centers = centerIds.map((id,i) => {
@@ -283,6 +338,7 @@
       const tip = [name,subgroup || classes[cls][0],hint].join(' · ');
       const attrs = {class:'rb-family-agent',transform:`translate(${v.x},${v.y})`,role:regimen?'button':'img',
         'data-agent-id':v.agentId,'data-depth':v.depth,'data-treatment-class':cls,'data-selected':selected,
+        'data-subgroup-id':agent?.radial_subgroup?.id || 'unclassified',
         'data-highlight':selected && highlightSelection,'data-muted':muted(v),'aria-label':tip};
       if (regimen) Object.assign(attrs,{'data-regimen-id':regimen.id,tabindex:disabled ? -1 : 0,'aria-pressed':selected,'aria-disabled':disabled});
       const node = view.svgElement('g',attrs,svg);
@@ -321,5 +377,5 @@
     scroll.scrollTop = scrollPosition?.y ?? 0;
     (restore || zoomControls.find(button=>button.getAttribute('data-zoom-action')===focusZoom))?.focus({preventScroll:true});
   }
-  return Object.freeze({render,buildFamily});
+  return Object.freeze({render,buildFamily,agentOrder,cacheSource:String(agentOrder)+String(compare)+Object.keys(classes).join('|')});
 });

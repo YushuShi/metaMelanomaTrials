@@ -228,7 +228,7 @@ function build(snapshot, catalogue, normalizations, reviewedResults = {}, source
 function publish(root) {
   const directory = path.join(root, 'website/dist/data');
   const input = readBytes(path.join(directory, 'quantitative_extraction.json'));
-  const snapshot = JSON.parse(input);
+  const snapshot = require('../dist/quantitative_extraction.js').readSnapshot(JSON.parse(input),directory);
   const dates = path.join(root, 'website/config/new_findings_publication_dates.json');
   const catalogue = fs.existsSync(dates) ? JSON.parse(fs.readFileSync(dates)).citations : {};
   const normalizedFile = path.join(directory,'treatment_normalizations.json');

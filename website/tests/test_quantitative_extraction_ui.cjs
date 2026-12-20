@@ -8,6 +8,18 @@ function fixture(){
   const articles=['1','2'].map(pmid=>({pmid,report_id:rid(pmid),title:'Report '+pmid,current_screening_status:pmid==='1'?'retain':'exclude',current_main_eligible:pmid==='1',quantitative_results:[],sample_size_records:[],comparisons:[],reviews:[]}));
   return {schema_version:1,mode:'pilot',publication_ready:true,scope_pmids:['1','2'],articles:articles.map(a=>({pmid:a.pmid,records:[{stage:'R2',task_id:'T'+a.pmid,record:{...record(a.pmid),decision:{status:a.current_screening_status}},issues:[]}]})),clinical_evidence:{schema_version:1,status:'ready',record_kind:'canonical_clinical_evidence',...flags,evidence_registry:{},articles},about_progress:{schema_version:1,unit:'articles',stage_scope:['R2'],stages:{R2:{unit:'articles',entered:2,screening_finished:2,retained:1,excluded:1,unclear:0,unclear_reports:[]}}}};
 }
+test('staged human rows and Astra notes are visible without inventing an extraction',()=>{
+  const snapshot=fixture(), wrapper=snapshot.articles[0].records[0];
+  wrapper.astra={pending_fields:[{row:123,field:'Event rate <uncertain>'}],notes:[{row:124,field:'R2 · Endpoint',resolution:'Use cohort A',basis:'direct review'}]};
+  const study=compact.merge([],{},snapshot).studies[0];
+  const shown=compact.render(study);
+  assert.match(shown,/A26-00123/);
+  assert.match(shown,/Event rate &lt;uncertain&gt;/);
+  assert.match(shown,/Use cohort A/);
+  assert.match(shown,/ChatGPT’s value is provisional/);
+  wrapper.screening_only=true;
+  assert.match(compact.render(study),/paired quantitative extraction is unavailable/);
+});
 test('a selected main-text arm rate reaches study consumers and preserves the original extraction',()=>{
   const original=record('34503099');
   original.binary=[

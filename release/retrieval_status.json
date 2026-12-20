@@ -1,0 +1,14 @@
+{
+  "as_of": "2026-12-19T22:29:46.986022-05:00",
+  "scope": "Separate full-text retrieval queue. Acquisition does not establish R3 completion.",
+  "total": 5748,
+  "english_pmids": 5274,
+  "languages_skipped": 473,
+  "conference_only": 1,
+  "articles": 291,
+  "unobtained_english": 4983,
+  "supplement_files": 58,
+  "with_supplements": 12,
+  "both": 6,
+  "supplement_only": 6
+}

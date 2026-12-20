@@ -92,6 +92,27 @@ test('overview endpoint selector sits below Open this branch and defaults to OS 
   assert.doesNotMatch(view.root.textContent, /The complete catalogue/);
 });
 
+test('repeated node clicks reuse branch options and release old detail buttons without retaining obsolete choices', () => {
+  const view = mount(), edge = pair(view, 'agent:a', 'ac').edge;
+  const menu = view.endpointMenu, handlers = view.cleanups.length;
+  for (const id of ['agent:a', 'ac', 'agent:a']) view.select(id);
+  assert.equal(view.endpointMenu, menu);
+  assert.equal(view.cleanups.length, handlers);
+  assert.deepEqual(view.edgeChoices(edge).map(item => item.id), ['ac-a-os']);
+  view.setStudyScope('randomized');
+  assert.deepEqual(view.edgeChoices(edge), []);
+  view.setStudyScope('all');
+  assert.deepEqual(view.edgeChoices(edge).map(item => item.id), ['ac-a-os']);
+  view.setEndpoint('DFS:HR');
+  assert.deepEqual(view.edgeChoices(edge), []);
+  assert.equal(view.availableEndpoints.find(item => item.key === 'DFS:HR').count, 0);
+  view.setEndpoint('OS:HR');
+  assert.ok(!view.availableEndpoints.some(item => item.key === 'DFS:HR'));
+  view.setBranch('agent:a');
+  assert.notEqual(view.endpointMenu, menu);
+  assert.equal(view.availableEndpoints.find(item => item.key === 'DFS:HR').count, 1);
+});
+
 test('radial add-on arrows show expanded-versus-original ratios while colors describe the tail', () => {
   const view = mount(), worse = pair(view, 'agent:a', 'ac'), better = pair(view, 'agent:b', 'ab');
   for (const item of [worse, better]) {

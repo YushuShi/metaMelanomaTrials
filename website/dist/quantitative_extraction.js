@@ -44,6 +44,48 @@
     ])label=label.replace(pattern,code);
     return label.replace(/\s+/g,' ');
   }
+  // Keep individual JSON documents below the browser's string-size limit.
+  // A source manifest pins every part, so interrupted updates cannot mix releases.
+  const publicationKey=id=>/^(?:\d+|doi:10\.\d{4,9}\/[-._;()/:a-zA-Z0-9]+)$/.test(id);
+  function assemble(payload){
+    const pieces=payload.quantitative_parts;
+    need(Array.isArray(pieces)&&pieces.length&&payload.clinical_evidence&&!payload.articles,'Invalid quantitative manifest');
+    const articles=[],clinical=[],evidence=Object.create(null),seen=new Set();
+    for(const item of pieces){
+      need(/^quantitative_part_\d{4}_[0-9a-f]{16}\.json$/.test(item.file)&&/^[a-f0-9]{64}$/.test(item.sha256)&&!seen.has(item.file),'Invalid quantitative part reference');
+      seen.add(item.file);
+    }
+    function add(p){
+      articles.push(...p.articles);
+      clinical.push(...p.clinical);
+      for(const [id,anchor] of Object.entries(p.evidence)){
+        need(!Object.hasOwn(evidence,id),'Duplicate evidence source in quantitative parts');
+        evidence[id]=anchor;
+      }
+    }
+    return {pieces,add,snapshot:{...payload,articles,clinical_evidence:{...payload.clinical_evidence,articles:clinical,evidence_registry:evidence}}};
+  }
+  async function hydrate(payload,read){
+    if(!payload?.quantitative_parts)return payload;
+    const {pieces,add,snapshot}=assemble(payload);
+    for(let i=0;i<pieces.length;i+=4){
+      const batch=await Promise.all(pieces.slice(i,i+4).map(item=>read(item.file,item.sha256)));
+      batch.forEach(add);
+    }
+    return snapshot;
+  }
+  function readSnapshot(payload,directory){
+    if(!payload?.quantitative_parts)return payload;
+    const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib'),crypto=require('node:crypto');
+    const {pieces,add,snapshot}=assemble(payload);
+    for(const item of pieces){
+      const file=path.join(directory,item.file);
+      const bytes=fs.existsSync(file)?fs.readFileSync(file):zlib.gunzipSync(fs.readFileSync(file+'.gz'));
+      need(crypto.createHash('sha256').update(bytes).digest('hex')===item.sha256,'Mismatched quantitative part '+item.file);
+      add(JSON.parse(bytes));
+    }
+    return snapshot;
+  }
   function checked(payload){
     need(payload?.schema_version===1&&Array.isArray(payload.articles),'Compact extraction snapshot required');
     const fulltext=payload.fulltext_assessment;
@@ -51,17 +93,17 @@
     if(fulltext){
       need(payload.mode==='pilot'&&fulltext.schema_version===1&&fulltext.phase_id===payload.phase_id&&/^[a-f0-9]{64}$/.test(fulltext.R2_publication_ref?.sha256||'')&&Array.isArray(fulltext.reports),'Frozen R2-bound full-text assessment required');
       for(const report of fulltext.reports){
-        need(/^\d+$/.test(report.pmid)&&!reviews.has(report.pmid)&&typeof report.entered==='boolean'&&typeof report.report_complete==='boolean','Unique full-text report status required');
+        need(publicationKey(report.pmid)&&!reviews.has(report.pmid)&&typeof report.entered==='boolean'&&typeof report.report_complete==='boolean','Unique full-text report status required');
         reviews.set(report.pmid,report);
       }
     }
     if(payload.mode==='pilot'){
       need(payload.publication_ready===true,'Pilot publication is not ready');
-      need(Array.isArray(payload.scope_pmids)&&payload.scope_pmids.length>0&&new Set(payload.scope_pmids).size===payload.scope_pmids.length&&payload.scope_pmids.every(id=>/^\d+$/.test(id)),'Exact pilot PMID scope required');
+      need(Array.isArray(payload.scope_pmids)&&payload.scope_pmids.length>0&&new Set(payload.scope_pmids).size===payload.scope_pmids.length&&payload.scope_pmids.every(id=>publicationKey(id)),'Exact pilot PMID scope required');
     }
     const seen=new Set(),scope=new Set(payload.scope_pmids||[]);
     for(const article of payload.articles){
-      need(/^\d+$/.test(article.pmid)&&!seen.has(article.pmid)&&Array.isArray(article.records),'Unique compact PMID record required');seen.add(article.pmid);
+      need(publicationKey(article.pmid)&&!seen.has(article.pmid)&&Array.isArray(article.records),'Unique compact PMID record required');seen.add(article.pmid);
       if(payload.mode==='pilot'){
         need(scope.has(article.pmid),'Compact article outside pilot scope');
         need(article.records.length===(fulltext&&['complete','complete_with_issues'].includes(reviews.get(article.pmid)?.technical_state)?2:1),'Current R2 and accepted R3 record count differs');
@@ -72,7 +114,7 @@
         if(payload.mode==='pilot'){
           need(saved.stage==='R2'||fulltext&&saved===article.records[1]&&saved.stage==='R3','Pilot cannot display unbound full-text extraction');
           need(saved.record.stage===saved.stage&&['retain','exclude','unclear'].includes(saved.record.decision?.status),'Current screening decision missing');
-          if(saved.stage==='R3')need(reviews.get(article.pmid)?.entered===true&&/^[a-f0-9]{64}$/.test(saved.source_proof_ref?.sha256||'')&&['retain','unclear'].includes(article.records[0].record.decision.status),'Full-text review requires eligible frozen R2 and source proof');
+          if(saved.stage==='R3')need(reviews.get(article.pmid)?.entered===true&&/^[a-f0-9]{64}$/.test(saved.source_proof_ref?.sha256||'')&&(['retain','unclear'].includes(article.records[0].record.decision.status)||saved.reviewed_before_adjudication===true),'Full-text review requires eligible frozen R2 and source proof');
         }
       }
     }
@@ -88,8 +130,9 @@
         const counts=payload.about_progress?.stages?.R3;
         need(counts?.screening_finished===completed.length&&counts.entered===[...reviews.values()].filter(r=>r.entered).length,'Full-text screening counts differ');
         for(const [decision,key]of [['retain','retained'],['exclude','excluded'],['unclear','unclear']])need(counts[key]===completed.filter(a=>a.records[1].record.decision.status===decision).length,'Full-text decision totals differ');
+        const savedById=new Map(payload.articles.map(a=>[a.pmid,a]));
         for(const article of payload.clinical_evidence.articles){
-          const saved=payload.articles.find(a=>a.pmid===article.pmid);
+          const saved=savedById.get(article.pmid);
           need(article.current_screening_status===saved.records.at(-1).record.decision.status,'Current full-text decision differs');
         }
       }
@@ -107,16 +150,33 @@
     const base=pilot?studies.filter(study=>scope.has(String(study.pmid))).map(citationOnly):studies;
     const merged=payload.clinical_evidence?clinical.merge(base,pilot?{}:registry,payload.clinical_evidence):{studies:base,evidence_registry:registry};
     const articles=new Map(payload.articles.map(article=>[article.pmid,article]));
+    const reports=new Map(list(payload.fulltext_assessment?.reports).map(r=>[r.pmid,r]));
+    const actions=new Map();
+    for(const a of list(payload.fulltext_assessment?.display_reconciliation)){
+      if(!actions.has(a.pmid))actions.set(a.pmid,[]);
+      actions.get(a.pmid).push(a);
+    }
     const result=merged.studies.filter(study=>!pilot||scope.has(String(study.pmid))).map(study=>{
       const article=articles.get(String(study.pmid));if(!article)return study;
       return {...study,quantitative_only:pilot,details:{...study.details,quantitative_extraction:article.records,
-        outcome_display_reconciliation:(payload.fulltext_assessment?.display_reconciliation||[]).filter(action=>String(action.pmid)===String(article.pmid)),
-        fulltext_assessment:payload.fulltext_assessment?.reports?.find(r=>r.pmid===article.pmid)||null}};
+        outcome_display_reconciliation:actions.get(article.pmid)||[],
+        fulltext_assessment:reports.get(article.pmid)||null}};
     });
     if(pilot)need(result.length===scope.size,'Pilot metadata missing');
     return {studies:result,evidence_registry:merged.evidence_registry};
   }
   const effectiveCache=new WeakMap();
+  // December repair reviews extracted numbers only. Their eligibility was
+  // saved separately. A failed joint screen or an unpaired repair cannot
+  // opt into this exception.
+  function pairedDecision(wrapper){
+    const r=wrapper?.record;
+    if(wrapper?.review_origin!=='saved_paired_extraction'||!wrapper.paired_extraction||wrapper.screening_only||
+       !wrapper.astra||r?.stage!==wrapper.stage||!/^[a-f0-9]{64}$/.test(r.source_sha256)||
+       !['retain','unclear','exclude'].includes(r.decision?.status))return false;
+    if(r.stage==='R3')return /^[a-f0-9]{64}$/.test(wrapper.source_proof_ref?.sha256)&&r.validation?.decision_valid!==false;
+    return r.stage==='R2'&&r.validation?.source_sha256===r.source_sha256&&r.validation?.quantitative_complete===true;
+  }
   function effectiveRecord(wrapper){
     const source=wrapper.record||{}, preferences=wrapper.source_preferences;
     if(!preferences)return source;
@@ -139,6 +199,11 @@
     for(const saved of list(study?.details?.quantitative_extraction)){
       const record=saved.record;if(!record)continue;
       const s=record.study||{};
+      const citation=saved.citation_registration;
+      if(citation?.source_kind==='curated_priority_citation'&&/^NCT\d{8}$/.test(citation.nct)){
+        ids.push(citation.nct);
+        provenance.push({...citation,field:'nct',value:citation.nct,relation:'own_study',pmid:study.pmid});
+      }
       const basis={source_kind:'accepted_quantitative_study_metadata',pmid:String(record.pmid||study.pmid||''),stage:saved.stage||record.stage,task_id:saved.task_id,source_sha256:record.source_sha256,evidence_ids:[...list(s.evidence)]};
       for(const value of [s.study_name,s.trial_name,s.name])if(typeof value==='string'&&value!=='NA'&&value.trim()){
         names.push(value.trim());provenance.push({...basis,field:'name',value:value.trim(),relation:'own_study'});
@@ -485,7 +550,7 @@
       const s=record.study||{},arms=armLabels(record);
       const reviewed=list(study.details?.quantitative_extraction).find(saved=>effectiveRecord(saved)===record);
       const sources=new Map(),publication=reviewed?.reviewed_full_text;
-      if(publication?.pmid===study.pmid&&publication.source_sha256===record.source_sha256&&/^https:\/\//.test(publication.source_url))
+      if(publication&&publication.pmid===study.pmid&&publication.source_sha256===record.source_sha256&&/^https:\/\//.test(publication.source_url))
         sources.set(publication.source_url,publication.locator);
       for(const comparison of list(study.comparisons)){
         if(comparison.scope?.source_input_sha256!==record.source_sha256)continue;
@@ -522,6 +587,16 @@
       const resultPopulation=row=>resolution(row)?.population_label||population(row.population_id);
       const outcomes=new Map([...list(record.effects),...list(record.survival),...list(record.binary)].map(r=>[r.id,r]));
       let out=fields('Study',[['Study type',s.study_type],['Randomized',s.randomized],['Comparison',s.comparison_structure],['Setting',s.setting],['Subtype',s.melanoma_subtype],['BRAF',s.braf],['Previous systemic treatment',s.previous_systemic],...list(s.identifiers).filter(id=>!/^NCT\d{8}$/i.test(id.id||'')).map(id=>[id.registry||'Study identifier',id.id])]);
+      const pending=list(reviewed?.astra?.pending_fields),settled=list(reviewed?.astra?.notes);
+      if(reviewed?.screening_only){
+        out='<p class="drawer-section">This snapshot contains the eligibility decision only. A paired quantitative extraction is unavailable for this stage.</p>';
+      }
+      if(pending.length||settled.length){
+        const status=pending.length?'<p>'+pending.length+' '+(pending.length===1?'field awaits':'fields await')+' human review. ChatGPT’s value is provisional. A missing value stays blank.</p>':'';
+        const open=pending.length?'<details><summary>Pending review</summary>'+table('Pending fields',['Issue ID','Field'],pending.map(n=>['A26-'+String(n.row).padStart(5,'0'),n.field]))+'</details>':'';
+        const notes=settled.length?'<details><summary>Astra decisions ('+settled.length+')</summary>'+table('Adjudicated results',['Field','Decision','Basis'],settled.map(n=>[n.field,n.resolution+(n.observations?' · '+n.observations.join(' / ')+' · '+n.scope:''),n.basis]))+'</details>':'';
+        out='<section class="drawer-section"><h3>'+escape(record.stage)+' review</h3>'+status+open+notes+'</section>'+out;
+      }
       if(record.study_details){
         out+=fields('Study characteristics',[['Population',record.study_details.population_description],['Design',record.study_details.design_description]]);
         out+=table('Adjusted models',['Result','Model','Covariates'],list(record.study_details.adjustments).map(a=>[a.effect_id,a.model,list(a.covariates).join('; ')||'NA']));
@@ -574,5 +649,5 @@
       return all.length>1?`<details class="drawer-section"${fullText||sourceMatches?' open':''}><summary>${fullText?'Full text':'Title and abstract'}</summary>${out}</details>`:out;
     }).join('')+(study.details?.fulltext_assessment&&!['complete','complete_with_issues'].includes(study.details.fulltext_assessment.technical_state)?'<p class="drawer-section">Full-text review pending. The title-and-abstract results remain available.</p>':'');
   }
-  return Object.freeze({effectiveRecord,checked,merge,records,trialIdentifiers,render,regimen,armLabels,resultDoseLabel,sourceRecord,recoveredDenominator,presentationSampleSize,presentationGroupLabel,timeLabel,cohortLabel,populationContext,resultContext,phasePartitions,treatmentAliases,countLabel,countAlias,countSummary,endpoint,definition,table,fields,text,clean,formatNumber,formatEffectNumber,cleanContext,interval});
+  return Object.freeze({hydrate,readSnapshot,pairedDecision,effectiveRecord,checked,merge,records,trialIdentifiers,render,regimen,armLabels,resultDoseLabel,sourceRecord,recoveredDenominator,presentationSampleSize,presentationGroupLabel,timeLabel,cohortLabel,populationContext,resultContext,phasePartitions,treatmentAliases,countLabel,countAlias,countSummary,endpoint,definition,table,fields,text,clean,formatNumber,formatEffectNumber,cleanContext,interval});
 });

@@ -1,8 +1,8 @@
 /* Presentation metadata only: never revises screening, evidence or treatment effects. */
 (function(root,factory){
-  if(typeof module==='object'&&module.exports)module.exports=factory();
-  else root.StudyDesignDisplay=factory();
-})(typeof globalThis==='undefined'?this:globalThis,function(){
+  if(typeof module==='object'&&module.exports)module.exports=factory(()=>require('./quantitative_extraction.js'));
+  else root.StudyDesignDisplay=factory(()=>root.QuantitativeExtraction);
+})(typeof globalThis==='undefined'?this:globalThis,function(compact){
   'use strict';
   const list=value=>Array.isArray(value)?value:[];
   const hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
@@ -10,7 +10,7 @@
   function acceptedRecords(study){
     return list(study?.details?.quantitative_extraction).filter(saved=>{
       const record=saved?.record;
-      return ['R2','R3'].includes(saved?.stage)&&record?.stage===saved.stage&&String(record.pmid)===String(study.pmid)&&hash(record.source_sha256)&&record.validation?.decision_valid===true&&record.validation.source_sha256===record.source_sha256&&(saved.stage!=='R3'||hash(saved.source_proof_ref?.sha256));
+      return ['R2','R3'].includes(saved?.stage)&&record?.stage===saved.stage&&String(record.pmid)===String(study.pmid)&&hash(record.source_sha256)&&((record.validation?.decision_valid===true&&record.validation.source_sha256===record.source_sha256)||compact()?.pairedDecision?.(saved))&&(saved.stage!=='R3'||hash(saved.source_proof_ref?.sha256));
     });
   }
   function designInfo(study){

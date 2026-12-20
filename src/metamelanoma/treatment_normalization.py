@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 
+from .quantitative_parts import load_snapshot
 from .io import atomic_bytes, canonical, digest, owned
 
 SOURCE = 'website/dist/data/quantitative_extraction.json'
@@ -242,7 +243,7 @@ def reconcile(root, *, dry_run=False, source_path=SOURCE, registry_path=REGISTRY
         previous_path = owned(root, projection_paths(source_path)[3])
         previous = json.loads(previous_path.read_bytes()) if previous_path.exists() else None
         baseline = json.loads(owned(root, baseline_labels_path).read_bytes()) if baseline_labels_path else None
-        result = build(root, json.loads(source_bytes), source_bytes=source_bytes, source_path=source_path,
+        result = build(root, load_snapshot(source, manifest_bytes=source_bytes), source_bytes=source_bytes, source_path=source_path,
                        registry_path=registry_path, previous=previous, baseline_labels=baseline)
         receipt = _save(root, result, dry_run=dry_run, audit_dir=audit_dir)
         if source.read_bytes() != source_bytes:

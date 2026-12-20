@@ -61,6 +61,20 @@ Each new fact has contrast_id (null only when no contrast applies). A per-arm de
 PRE_TREATMENT_NORMALIZATION_PROMPT = PROMPT
 from .treatment_normalization import EXTRACTION_INSTRUCTIONS
 PROMPT += EXTRACTION_INSTRUCTIONS
+R2_PROMPT = PROMPT + '''
+Each R2 reviewer must save the abstract's quantitative clinical findings in the
+efficacy_outcomes and safety_outcomes facts. Extract reported median OS, PFS, RFS
+or other survival times with units and explicit not-reached values, HR/RR/OR with
+confidence intervals and p values, response and adverse event counts and rates.
+Preserve analysis populations, treatment arms, denominators, time points and
+literal source references. In each of these two domains without a quantitative
+clinical finding, supply a source-cited coverage reason. If qualitative findings
+are reported, use reviewed and begin the reason with “No quantitative outcome
+reported” followed by the report-specific explanation. For other absence, use
+the appropriate absence status. Reserve not_applicable for exclusions. Patient
+counts alone do not establish a clinical outcome. Preserve eligibility when no
+outcome estimate was printed.
+'''
 
 
 def build_source(citation, stage='R2', rawtext=None, *, fulltext_verified=False, upstream_R2=None, limitations=()):
@@ -117,6 +131,15 @@ def catalog_for(source):
 
 def request_body(source, *, max_output_tokens=8192, service_tier='default', wire_ceiling=120000,
                  recorded_schema=None, recorded_instructions=None):
+    if source.get('stage') == 'R2':
+        from . import quantitative
+        if recorded_schema is None and recorded_instructions is None or (
+                recorded_schema is not None and 'quantitative_review' in recorded_schema.get('properties', {})):
+            if service_tier != 'default':
+                raise ValueError('Fresh R2 uses the V3 quantitative route with default service tier. '
+                                 'Use pipeline.py reextract-prepare --plan-ref with the approved quantitative plan reference.')
+            return quantitative.request_body(source, max_output_tokens=max_output_tokens, service_tier=service_tier,
+                wire_ceiling=wire_ceiling, recorded_instructions=recorded_instructions)
     if type(max_output_tokens) is not int or not 1024 <= max_output_tokens <= 32768:
         raise ValueError('Explicit bounded output limit required')
     if service_tier not in {'default','flex'}:
@@ -135,8 +158,9 @@ def request_body(source, *, max_output_tokens=8192, service_tier='default', wire
     contract = (schema.report_schema(catalog, source=source, structured=True) if recorded_schema is None
                 else schema.native_schema(recorded_schema, catalog=catalog, source=source))
     structured = 'arm_regimens' in contract['properties']
-    instructions = recorded_instructions or (PROMPT if structured else PRE_REGIMEN_PROMPT)
-    if instructions not in ({PROMPT, PRE_TREATMENT_NORMALIZATION_PROMPT} if structured else {PRE_REGIMEN_PROMPT, LEGACY_PROMPT}):
+    current = R2_PROMPT if source['stage'] == 'R2' else PROMPT
+    instructions = recorded_instructions or (current if structured else PRE_REGIMEN_PROMPT)
+    if instructions not in ({current, PROMPT, PRE_TREATMENT_NORMALIZATION_PROMPT} if structured else {PRE_REGIMEN_PROMPT, LEGACY_PROMPT}):
         raise ValueError('Unrecognized instructions for the recorded native contract')
     data = {'source': metadata, 'source_sha256': schema.digest(source), 'source_span_catalog': catalog}
     body = {'model': schema.MODELS[source['stage']], 'instructions': instructions,

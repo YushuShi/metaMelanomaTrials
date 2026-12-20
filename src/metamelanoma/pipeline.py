@@ -365,18 +365,27 @@ class Pipeline:
             completed_route_proof(self.root, endpoint, attempts[0]['record'], result)
             return self.on_eligibility_repair(task, result, source)
         view=validation.validate(result["payload"],source,request_schema=body["text"]["format"]["schema"])
+        current_r2 = stage == 'R2' and body['instructions'] == screening.R2_PROMPT
+        if current_r2 and view['decision_valid']:
+            view['quantitative_errors'] = validation.r2_quantitative_errors(view)
+            view['quantitative_complete'] = not view['quantitative_errors']
         producers=[producer_reference(self.root,"src/metamelanoma/"+name+".py")for name in ["schema","normalization","validation","regimen_validation","screening","pipeline"]]
         view_id=digest(canonical(producers))
         native_policy=digest(body["instructions"].encode())
         ref=immutable_json(self.root,"data/reviews/current/"+pmid+"/"+stage+"/"+task["task_id"]+"/"+view_id+".json",
                            {"task_id":task["task_id"],"pmid":pmid,"stage":stage,"reviewer_model":task["model"],
-                            "policy_sha256":native_policy,"effective_policy_sha256":digest(screening.PROMPT.encode()),
+                            "policy_sha256":native_policy,"effective_policy_sha256":native_policy if current_r2 else digest(screening.PROMPT.encode()),
                             "validation_producers":producers,"source":meta["source_ref"],"native_artifacts":result["artifacts"],
                             "request_body_sha256":result["request_body_sha256"],"provider":provider,"validation":view})
         if not view["decision_valid"]:
             self.registry.mark_attempt(task["task_id"],pmid,stage,"decision_validation_pending",{"errors":view["decision_errors"],"global_errors":view["global_errors"],"artifact":ref})
             print(json.dumps({"at":now(),"pmid":pmid,"stage":stage,"problem":"decision_validation_pending","artifact":ref}),flush=True)
             return {"status":"decision_validation_pending","artifact":ref}
+        if current_r2 and not view['quantitative_complete']:
+            state = 'quantitative_extraction_pending'
+            self.registry.mark_attempt(task['task_id'], pmid, stage, state,
+                {'errors': view['quantitative_errors'], 'decision': result['payload']['decision'], 'artifact': ref})
+            return {'status': state, 'artifact': ref, 'decision_valid': True, 'quantitative_complete': False}
         qualified=deepcopy(view["normalized_payload"])
         qualified.update(facts=view["validated_facts"],models=view["validated_models"],entities=view["validated_entities"],evidence=view["evidence"])
         for key in ("arm_regimens", "contrast_definitions"):
@@ -473,6 +482,10 @@ class Pipeline:
         return receipt
 
     def execute_tasks(self,tasks,pilot=False):
+        if any(task.get('stage') == 'R2' for task in tasks):
+            raise PipelineHeld('New R2 uses the quantitative runner and source-validated V2 format. '
+                'Run pipeline.py reextract-prepare --plan-ref with the approved quantitative plan reference, '
+                'then reextract-run with the same reference.')
         unknown = [(task.get('metadata',{}).get('finite_recovery')or{}).get('kind')=='user_approved_unknown_retry'for task in tasks]
         if any(unknown)and not all(unknown):raise PermissionError('Informed unknown-send retries must run as a separate finite batch')
         attempt_limit=2 if unknown and all(unknown) else self.config['max_attempts']

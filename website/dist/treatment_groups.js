@@ -685,8 +685,10 @@
   function optionTree(entries){
     const input=(entries instanceof Map?[...entries]:entries||[]).map(row=>Array.isArray(row)?{value:row[0],label:row[1]}:row).filter(row=>row&&row.value!==undefined&&typeof row.label==='string');
     const items = input.map(row => {
-      const description = describe(row.definition || row.label);
-      return {...row, description, groups: new Set(memberships(description))};
+      // The source-bound Studies worker can supply the three precomputed
+      // presentation fields. The same hierarchy and sort still apply.
+      const description = row.picker?.description || describe(row.definition || row.label);
+      return {...row, description, groups: new Set(row.picker?.memberships || memberships(description))};
     });
     const output = [], emitted = new Set();
     function node(id, depth, category, path) {
@@ -707,7 +709,7 @@
         const key = path + '|' + row.value;
         if (emitted.has(key)) continue;
         output.push({value:row.value, label:row.description.label, depth, class_id:branch, color_class:category,
-          search_text:searchText(row.definition || row.label), hidden:redundant(row.description, branch)});
+          search_text:row.picker?.search_text ?? searchText(row.definition || row.label), hidden:redundant(row.description, branch)});
         emitted.add(key);
       }
     }

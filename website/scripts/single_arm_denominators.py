@@ -222,9 +222,9 @@ def publish(root):
     target=root/'website/dist/data/quantitative_extraction.json'
     reviews=root/'config/single_arm_denominator_reviews.json'
     reviewed=json.loads(reviews.read_text()) if reviews.is_file() else []
-    opener=open if target.exists() else gzip.open
-    with opener(target if target.exists() else target.with_suffix('.json.gz'),'rb') as f:
-        index=build(json.load(f),reviewed)
+    sys.path.insert(0,str(root/'src'))
+    from metamelanoma.quantitative_parts import load_snapshot
+    index=build(load_snapshot(target),reviewed)
     contents=('/* Endpoint-specific single-arm trial denominators generated from the saved quantitative evidence. */\n'
               '(function(root){const rows=Object.freeze('+json.dumps(index,separators=(',',':'),sort_keys=True,ensure_ascii=False)+');\n'
               "if(typeof module==='object'&&module.exports)module.exports=rows;else root.SingleArmDenominators=rows;})(globalThis);\n")

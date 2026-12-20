@@ -14,7 +14,7 @@ import time
 from . import complementary_monitoring as monitoring
 from .io import atomic_bytes, atomic_json, digest, now, owned, reference, verified_json
 
-DEFAULT_NODE = '/Users/yushushi/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node'
+DEFAULT_NODE = 'node'
 DEFAULT_WORKSPACE = '/tmp/melanoma-opus-csv'
 TERMINAL_STATES = {'finished', 'technical_hold', 'operator_hold'}
 

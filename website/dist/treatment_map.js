@@ -1,22 +1,24 @@
 /* Prepared evidence only: layout and interaction never parse or aggregate trial reports. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./treatment_map_effects.js'), require('./treatment_map_analysis.js'), require('./treatment_map_planning.js'), require('./treatment_map_charts.js'), require('./confidence_intervals.js'), require('./treatment_network_ui.js'), require('./radial_branch_panel.js'), String(factory));
-  else root.TreatmentMap = factory(root.TreatmentMapEffects, root.TreatmentMapAnalysis, root.TreatmentMapPlanning, root.TreatmentMapCharts, root.ConfidenceIntervals, root.TreatmentNetworkUI, root.RadialBranchPanel, String(factory));
-})(typeof globalThis === 'undefined' ? this : globalThis, function (Effects, Analysis, Planning, Charts, ConfidenceIntervals, NetworkUI, RadialPanel, sourceCode) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./treatment_map_effects.js'), require('./treatment_map_analysis.js'), require('./treatment_map_planning.js'), require('./treatment_map_charts.js'), require('./confidence_intervals.js'), require('./treatment_network_ui.js'), require('./radial_branch_panel.js'), require('./radial_branch_family.js'), String(factory));
+  else root.TreatmentMap = factory(root.TreatmentMapEffects, root.TreatmentMapAnalysis, root.TreatmentMapPlanning, root.TreatmentMapCharts, root.ConfidenceIntervals, root.TreatmentNetworkUI, root.RadialBranchPanel, root.RadialBranchFamily, String(factory));
+})(typeof globalThis === 'undefined' ? this : globalThis, function (Effects, Analysis, Planning, Charts, ConfidenceIntervals, NetworkUI, RadialPanel, RadialFamily, sourceCode) {
   'use strict';
   const NS = 'http://www.w3.org/2000/svg';
-  const number = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—';
+  const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+  const number = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? numberFormat.format(Number(value)) : '—';
   const effectNumber = ConfidenceIntervals.formatEffectNumber;
   const list = (value) => Array.isArray(value) ? value : [];
   const byLabel = (a, b) => String(a.label).localeCompare(String(b.label), 'en') || String(a.id).localeCompare(String(b.id), 'en');
   const components = (node) => new Set(list(node.components));
   const contains = (child, parent) => parent.components.length < child.components.length && parent.components.every((id) => child.components.includes(id));
-  const byComparison = (a, b) => String(a.default_rank ?? '').localeCompare(String(b.default_rank ?? ''), 'en', { numeric: true }) || String(a.study_name || a.study_id).localeCompare(String(b.study_name || b.study_id), 'en') || String(a.outcome).localeCompare(String(b.outcome), 'en') || String(a.pmid).localeCompare(String(b.pmid), 'en') || String(a.id).localeCompare(String(b.id), 'en');
+  const rankOrder = new Intl.Collator('en', { numeric: true });
+  const byComparison = (a, b) => rankOrder.compare(String(a.default_rank ?? ''), String(b.default_rank ?? '')) || String(a.study_name || a.study_id).localeCompare(String(b.study_name || b.study_id), 'en') || String(a.outcome).localeCompare(String(b.outcome), 'en') || String(a.pmid).localeCompare(String(b.pmid), 'en') || String(a.id).localeCompare(String(b.id), 'en');
   const count = (node) => node.count_summary || {};
   // A cache identity, not a security digest. Include complete numerical and
   // selection implementations so a code edit invalidates prepared results.
   const engineSignature = (() => {
-    const source=sourceCode+Analysis.cacheSource+Effects.cacheSource+ConfidenceIntervals.cacheSource;
+    const source=sourceCode+RadialFamily.cacheSource+Analysis.cacheSource+Effects.cacheSource+ConfidenceIntervals.cacheSource;
     let a=2166136261,b=5381;
     for(let i=0;i<source.length;i++){a=Math.imul(a^source.charCodeAt(i),16777619);b=Math.imul(b,33)^source.charCodeAt(i);}
     return source.length+':'+(a>>>0).toString(16)+':'+(b>>>0).toString(16);
@@ -458,9 +460,26 @@
     const nodes = branchNodes(model, branchId), parents = displayParents(model, nodes, branchId);
     const children = new Map(nodes.map((node) => [node.id, []]));
     for (const [id, parentId] of parents) children.get(parentId)?.push(model.byId.get(id));
-    children.forEach((value) => value.sort(byLabel));
     const roots = nodes.filter((node) => !parents.has(node.id)).sort(byLabel), positions = new Map();
     const overview = !branchId || branchId === 'all';
+    if (overview) {
+      const order = RadialFamily.agentOrder(model);
+      children.forEach((siblings, parentId) => {
+        if (siblings.length < 2) return;
+        // Compare only components introduced at this edge. The shared backbone
+        // and the order of names in a regimen label do not identify a mechanism.
+        const base = components(model.byId.get(parentId));
+        const additions = new Map(siblings.map(child => [child,child.components.filter(id => !base.has(id)).sort(order)]));
+        siblings.sort((a,b) => {
+          const left = additions.get(a), right = additions.get(b);
+          for (let i = 0; i < Math.min(left.length,right.length); i++) {
+            const diff = order(left[i],right[i]);
+            if (diff) return diff;
+          }
+          return left.length - right.length || byLabel(a,b);
+        });
+      });
+    } else children.forEach((value) => value.sort(byLabel));
     const comparisons = overview ? { nodes: [], edges: [] } : branchComparisons(model, branchId);
     const sectors = overview ? radialSectors(roots, children, positions) : [];
     if (!overview) {
@@ -512,7 +531,7 @@
       this.directParallelIds = new Set(preparedDefaults(graph)?.direct_parallel_ids||directParallelNodeIds(this.model));
       this.selectedEndpoint = 'OS:HR'; this.selectedComparisonByPair = new Map();
       this.branchLayout = 'radial';
-      this.studyScope = 'all'; this.analysisCache = new Map();
+      this.studyScope = 'all'; this.analysisCache = new Map(); this.edgeSources = new WeakMap();
       this.inclusionOverrides = {}; this.inclusionOrder = []; this.advanced = this.options.advanced || {active:false,matches:{}};
       this.planningEnabled = false; this.planningSettings = Planning.indirectSettings(this.options.planningSettings); this.analysisTab = 'comparison';
       this.id = 'treatment-map-' + (++serial); this.cleanups = []; this.nodeElements = new Map(); this.camera = { x: 0, y: 0, scale: 1 }; this.pointers = new Map();
@@ -524,7 +543,9 @@
     make(tag, className, parent, text) { const element = this.doc.createElement(tag); if (className) element.className = className; if (text !== undefined) element.textContent = text; if (parent) parent.appendChild(element); return element; }
     svgElement(tag, attrs, parent, text) { const element = this.doc.createElementNS(NS, tag); for (const [key, value] of Object.entries(attrs || {})) element.setAttribute(key, String(value)); if (text !== undefined) element.textContent = text; if (parent) parent.appendChild(element); return element; }
     listen(target, type, callback, options) { target.addEventListener(type, callback, options); this.cleanups.push(() => target.removeEventListener(type, callback, options)); }
-    button(parent, label, handler, className) { const button = this.make('button', className || 'tm-button', parent, label); button.type = 'button'; this.listen(button, 'click', handler); return button; }
+    // Detail buttons are replaced on every click. Let detached controls and
+    // their closures be collected instead of retaining them until destroy().
+    button(parent, label, handler, className) { const button = this.make('button', className || 'tm-button', parent, label); button.type = 'button'; button.addEventListener('click', handler); return button; }
     nodeFor(id) { return this.model.byId.get(id) || this.tree?.parallelNodes.find((node) => node.id === id); }
     drugNameParts(node,relative=false) {
       const parent=relative&&this.model.byId.get(this.tree.parents.get(node.id)),added=parent?node.components.filter(id=>!parent.components.includes(id)):[];
@@ -749,7 +770,27 @@
       this.live.textContent = 'Comparison endpoint: ' + this.endpointDefinition().label;
       return this;
     }
-    edgeChoices(edge) { return this.model.comparisons.filter((item) => edge.comparison_ids.includes(item.id) && Effects.comparisonMatchesEndpoint(item, this.selectedEndpoint) && Analysis.matchesScope(item,this.studyScope)).sort(byComparison); }
+    sourcesFor(edge) {
+      // A view's model and each layout's edge membership are immutable.
+      // Preserve model order for analysis, with a separate sorted UI list.
+      if (!this.edgeSources.has(edge)) {
+        const ids = new Set(edge.comparison_ids);
+        this.edgeSources.set(edge, { rows: this.model.comparisons.filter(item => ids.has(item.id)) });
+      }
+      return this.edgeSources.get(edge);
+    }
+    matchingChoices(rows) {
+      return rows.filter(item => Effects.comparisonMatchesEndpoint(item, this.selectedEndpoint) && Analysis.matchesScope(item, this.studyScope)).sort(byComparison);
+    }
+    edgeChoices(edge) {
+      const sources = this.sourcesFor(edge);
+      if (!sources.choices || sources.endpoint !== this.selectedEndpoint || sources.scope !== this.studyScope) {
+        sources.choices = this.matchingChoices(sources.rows);
+        sources.endpoint = this.selectedEndpoint;
+        sources.scope = this.studyScope;
+      }
+      return sources.choices;
+    }
     edgeEvidence(edge, advanced=this.advanced) {
       const choices = this.edgeChoices(edge), remembered = this.selectedComparisonByPair.get(edge.id + '|' + this.selectedEndpoint);
       const candidate = choices.find((item) => item.id === this.activeComparisonId) || choices.find((item) => item.id === remembered) || choices[0] || null;
@@ -783,7 +824,7 @@
       const direction = comparisonDirection(this.tree, edge, source);
       const key = analysisKey(edge,this.selectedEndpoint,this.studyScope,direction)+(advanced!==this.advanced?'|unfiltered':'');
       const options={...direction,endpoint:this.selectedEndpoint,studyScope:this.studyScope,inclusionOverrides:this.inclusionOverrides,inclusionOrder:this.inclusionOrder,advanced};
-      if (!this.analysisCache.has(key)) this.analysisCache.set(key, savedAnalysis(this.model,edge,options)||Analysis.analyze(this.model.comparisons.filter(item => edge.comparison_ids.includes(item.id)), options));
+      if (!this.analysisCache.has(key)) this.analysisCache.set(key, savedAnalysis(this.model,edge,options)||Analysis.analyze(this.sourcesFor(edge).rows, options));
       const result = this.analysisCache.get(key);
       return { result, group: result.groups[0] || null };
     }
@@ -1154,16 +1195,15 @@
     }
     comparisonChoices() {
       if (!this.selectedId) return [];
-      const matching = this.model.comparisons.filter((item) => Effects.comparisonMatchesEndpoint(item, this.selectedEndpoint) && Analysis.matchesScope(item,this.studyScope));
       const pair = this.tree.comparisonEdges.find((edge) => edge.id === this.selectedComparisonPairId);
-      if (pair) return matching.filter((item) => pair.comparison_ids.includes(item.id)).sort(byComparison);
+      if (pair) return this.edgeChoices(pair);
       if (this.tree.overview) return [];
       if (this.tree.parallelNodes.some((node) => node.id === this.selectedId)) {
         const ids = new Set(this.tree.comparisonEdges.filter((edge) => edge.opponent_id === this.selectedId || edge.root_id === this.selectedId).flatMap((edge) => edge.comparison_ids));
-        return matching.filter((item) => ids.has(item.id)).sort(byComparison);
+        return this.matchingChoices(this.model.comparisons.filter(item => ids.has(item.id)));
       }
       const selected = this.nodeFor(this.selectedId), memberIds = new Set(list(selected.comparison_ids));
-      return matching.filter((item) => memberIds.has(item.id) || item.intervention.node_id === this.selectedId || item.comparator.node_id === this.selectedId).sort(byComparison);
+      return this.matchingChoices(this.model.comparisons.filter(item => memberIds.has(item.id) || item.intervention.node_id === this.selectedId || item.comparator.node_id === this.selectedId));
     }
     updateSelection() {
       if (this.isRadialBranch()) { this.refreshRadialComparators(); return; }
@@ -1272,11 +1312,19 @@
     renderEndpointChoice(parent = this.details) {
       const endpointField = this.make('section', 'tm-endpoint-field', parent), endpointLabel = this.make('label', '', endpointField, 'Endpoint');
       endpointLabel.htmlFor = this.id + '-endpoint'; this.endpointSelector = this.make('select', '', endpointField); this.endpointSelector.id = endpointLabel.htmlFor;
-      const coreIds = new Set(this.tree.nodes.map((item) => item.id)), pairIds = new Set(this.tree.comparisonEdges.flatMap((edge) => edge.comparison_ids));
-      const sources = this.model.comparisons.filter((item) => this.tree.overview ? pairIds.has(item.id) : coreIds.has(item.intervention.node_id) || coreIds.has(item.comparator.node_id) || pairIds.has(item.id));
-      const networkGraph=this.indirect?.graph || this.model.graph;
-      const endpoints = Effects.availableEndpointOptions(this.indirect?.active
-        ? [...list(networkGraph.comparisons), ...list(networkGraph.network_direct_evidence)] : sources);
+      const networkGraph = this.indirect?.active ? this.indirect.graph || this.model.graph : null;
+      if (this.endpointMenu?.tree !== this.tree || this.endpointMenu.networkGraph !== networkGraph) {
+        let sources;
+        if (networkGraph) {
+          sources = [...list(networkGraph.comparisons), ...list(networkGraph.network_direct_evidence)];
+        } else {
+          const coreIds = new Set(this.tree.nodes.map(item => item.id)), pairIds = new Set(this.tree.comparisonEdges.flatMap(edge => edge.comparison_ids));
+          sources = this.model.comparisons.filter(item => pairIds.has(item.id) || (!this.tree.overview && (coreIds.has(item.intervention.node_id) || coreIds.has(item.comparator.node_id))));
+        }
+        this.endpointMenu = { tree: this.tree, networkGraph, options: Effects.availableEndpointOptions(sources) };
+      }
+      // An unavailable current selection is temporary, never a branch option.
+      const endpoints = this.endpointMenu.options.slice();
       if (!endpoints.some((item) => item.key === this.selectedEndpoint)) endpoints.push({ ...this.endpointDefinition(), count: 0, disabled: false });
       this.availableEndpoints=endpoints;
       for (const endpoint of endpoints) { const option = this.make('option', '', this.endpointSelector, endpoint.label + (endpoint.count ? '' : ' — no estimates')); option.value = endpoint.key; option.disabled = endpoint.disabled && endpoint.key !== this.selectedEndpoint; }

@@ -59,7 +59,7 @@ class QuantitativeFulltextTests(unittest.TestCase):
     def test_r2_contract_stays_r2_only(self):
         source, _, _ = fixture()
         body = q.request_body(source)
-        self.assertEqual(body['instructions'], q.PROMPT)
+        self.assertEqual(body['instructions'], q.R2_PROMPT)
         self.assertEqual(q.review_schema('R2'), q.SCHEMA)
         self.assertNotIn('upstream_r2_context', json.loads(body['input']))
         self.assertNotIn('r2_links', body['text']['format']['schema']['properties'])

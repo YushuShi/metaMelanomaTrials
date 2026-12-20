@@ -292,7 +292,7 @@ function build(snapshot, graph, citations, phaseComparison) {
     if (fullDesign === 'observational') continue;
     for (const wrapper of publication.records) {
       const record = Quant.effectiveRecord(wrapper);
-      if (record.decision?.status !== 'retain' || record.validation?.decision_valid === false || !trueTrial(record,citation,article)) continue;
+      if (record.decision?.status !== 'retain' || wrapper.display_primary===false || (record.validation?.decision_valid === false && !Quant.pairedDecision(wrapper)) || !trueTrial(record,citation,article)) continue;
       const stage = record.stage, sha = record.source_sha256, populations = byId(record.populations);
       const arms = new Map();
       for (const arm of record.arms) {
@@ -368,7 +368,7 @@ if (require.main === module) {
   const phaseFile = path.join(directory,'phase_comparison.json');
   const optional = file => fs.existsSync(file) || fs.existsSync(file+'.gz') ? read(file) : null;
   const phaseComparison = optional(phaseFile);
-  const snapshot = build(data('quantitative_extraction'), data('treatment_map'),
+  const snapshot = build(Quant.readSnapshot(data('quantitative_extraction'),directory), data('treatment_map'),
     optional(path.join(root,'website/config/phase_comparison_citations.json')) || {}, phaseComparison);
   const file = path.join(directory,'trial_outcomes.json');
   const temporary = file + '.tmp.' + process.pid;

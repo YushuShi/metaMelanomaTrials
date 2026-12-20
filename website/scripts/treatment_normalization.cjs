@@ -66,7 +66,7 @@ function build(input,{dist=path.resolve(__dirname,'../dist')}={}){
     const context={pmid:String(record.pmid),report_id:record.report_id,review_stage:record.stage,
       source_input_sha256:record.source_sha256,review_binding_sha256:binding,task_id:record.task_id||null,
       arm_id:rawArm.id,population_id:rawArm.population_id,raw_arm_label:rawArm.label,
-      current_main_eligible:article?.current_main_eligible===true,evidence_ids:refs,source_url:'https://pubmed.ncbi.nlm.nih.gov/'+record.pmid+'/'};
+      current_main_eligible:article?.current_main_eligible===true,evidence_ids:refs,source_url:String(record.pmid).startsWith('doi:')?'https://doi.org/'+record.pmid.slice(4):'https://pubmed.ncbi.nlm.nih.gov/'+record.pmid+'/'};
     const native={arm_id:rawArm.id,label:rawArm.label,root_node_id:rawArm.root_id,evidence_ids:refs,nodes:list(rawArm.nodes).map(node=>({node_id:node.id,kind:node.kind==='control'?'other':node.kind,
       name:meaningful(node.name)?node.name:null,drug_class:null,children:list(node.children),dose:meaningful(node.dose)?node.dose:null,route:meaningful(node.route)?node.route:null,schedule:meaningful(node.schedule)?node.schedule:null,evidence_ids:refs}))};
     const sourceBinding={comparison_id:'normalization:'+key,role:'source_arm',scope:{report_id:record.report_id,population_id:rawArm.population_id,review_stage:record.stage,source_input_sha256:record.source_sha256,review_binding_sha256:binding}};

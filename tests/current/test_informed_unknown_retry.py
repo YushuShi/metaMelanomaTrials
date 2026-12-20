@@ -82,12 +82,12 @@ class InformedRiskTests(old.FiniteTests):
   with self.assertRaises((ValueError,a.BudgetBlocked)):j.register(other)
   self.assertEqual(len(j.attempts_for('r3')),2)
  def test_pipeline_forces_two_and_rejects_mixed_batches_before_amendment(self):
-  task=self.task('risk');task['metadata']['finite_recovery']={'kind':'user_approved_unknown_retry'}
+  task=self.task('risk');task['stage']='R3';task['metadata']['finite_recovery']={'kind':'user_approved_unknown_retry'}
   p=object.__new__(pmod.Pipeline);p.root=self.root;p.config={'max_attempts':3,'max_workers':1,'not_after_utc':'2026-11-04T01:38:41.318094+00:00'};p.tasks={};events=[]
   p.journal=SimpleNamespace(amend_task=lambda *args:events.append('amend'));p.transport=None;p.on_result=lambda *_:None;p.progress=lambda *_:None;p.gate=lambda *_:True;p.rate_limits=None;p.publish=lambda **_:None;p.recovery_authority=lambda *_:{'fixture':True}
   def execute(tasks,**kw):events.append(kw['max_attempts']);return {'phase':'finished'}
   with patch.object(pmod,'execute',side_effect=execute):p.execute_tasks([task])
-  self.assertEqual(events,['amend',2]);events.clear();other=self.task('normal')
+  self.assertEqual(events,['amend',2]);events.clear();other=self.task('normal');other['stage']='R3'
   with self.assertRaises(PermissionError):p.execute_tasks([task,other])
   self.assertEqual(events,[])
 if __name__=='__main__':unittest.main()

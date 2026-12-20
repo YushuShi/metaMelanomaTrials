@@ -325,12 +325,16 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(s['upstream_R2']['decision']['status'],status)
         with self.assertRaises(ValueError):screening.build_source({'report_id':'r','pmid':'1'},'R3','fulltext',fulltext_verified=True,upstream_R2={'decision':{'status':'exclude'}})
 
-    def test_request_is_one_high_native_source_only_request(self):
-        s,c,p=fixture();b=screening.request_body(s);self.assertEqual(b['model'],'gpt-6.1-sol');self.assertEqual(b['reasoning'],{'effort':'high'});self.assertFalse(b['store'])
+    def test_r2_request_is_one_xhigh_native_source_only_request(self):
+        s,c,p=fixture();b=screening.request_body(s);self.assertEqual(b['model'],'gpt-6.1-sol');self.assertEqual(b['reasoning'],{'effort':'xhigh'});self.assertFalse(b['store'])
         with self.assertRaises(ValueError):screening.request_body(screening.build_source({'report_id':'r','pmid':'1','abstract':'x'*130000}))
 
     def test_explicit_default_or_flex_changes_only_service_tier(self):
-        s,_,_=fixture();default=screening.request_body(s);flex=screening.request_body(s,service_tier='flex')
+        s,c,_=fixture()
+        with self.assertRaisesRegex(ValueError,'quantitative route'):
+            screening.request_body(s,service_tier='flex')
+        original={'recorded_schema':schema.report_schema(c,source=s,structured=True),'recorded_instructions':screening.PROMPT}
+        default=screening.request_body(s,**original);flex=screening.request_body(s,service_tier='flex',**original)
         self.assertEqual(default['service_tier'],'default');self.assertEqual(flex['service_tier'],'flex')
         flex['service_tier']='default';self.assertEqual(flex,default)
         for value in ('auto','priority','batch',None):
@@ -349,7 +353,7 @@ class ValidationTests(unittest.TestCase):
         s=screening.build_source({'report_id':'r','pmid':'1','title':'Melanoma',
             'abstract':'METHODS: Twenty-five patients.\nRESULTS: No deaths.'})
         body=screening.request_body(s);data=json.loads(body['input'])
-        self.assertNotIn('blocks',data['source']);self.assertEqual(body['input'].count('METHODS: Twenty-five patients.'),1)
+        self.assertNotIn('blocks',data);self.assertEqual(body['input'].count('METHODS: Twenty-five patients.'),1)
         c=data['source_span_catalog'];abstract=s['blocks'][1]['text']
         for span in c['spans']:
             if span['block_id']=='abstract':self.assertEqual(span['text'],abstract[span['char_start']:span['char_end']])

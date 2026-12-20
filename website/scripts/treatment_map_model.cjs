@@ -1,5 +1,5 @@
 'use strict';
-const {effectiveRecord}=require('../dist/quantitative_extraction.js');
+const {effectiveRecord,pairedDecision}=require('../dist/quantitative_extraction.js');
 /* Prepared treatment graph. Counts use source arms, never table rows or PMIDs as studies.
  * All name and regimen parsing is delegated to the shared treatment implementation.
  * This module is deliberately conservative about unproven participant independence.
@@ -195,19 +195,22 @@ function build(input,{dist=path.resolve(__dirname,'../dist')}={}){
     const article=articles.get(String(raw.pmid));
     if(!article?.current_main_eligible)continue;
     for(const wrapper of list(raw.records)){
+      if(wrapper.display_primary===false||wrapper.screening_only)continue;
       const rawRecord=wrapper.record||{};
       const record=effectiveRecord(wrapper);
-      if(record.decision?.status==='exclude'||record.validation?.decision_valid===false)continue;
+      if(record.decision?.status==='exclude'||(record.validation?.decision_valid===false&&!pairedDecision(wrapper)))continue;
       const study=record.study||{},pmid=String(raw.pmid),binding=sourceBindings.get(sourceKey(pmid,record.stage,record.source_sha256))||null;
       const fromShared=identifiers.get(article,{registry:evidence});
       const ownNcts=uniq(list(study.identifiers).flatMap(x=>text(x.id).match(/\bNCT\d{8}\b/gi)||[]).map(x=>x.toUpperCase()));
+      const citation=raw.records.find(w=>w.citation_registration)?.citation_registration;
+      if(!ownNcts.length&&citation?.source_kind==='curated_priority_citation'&&/^NCT\d{8}$/.test(citation.nct))ownNcts.push(citation.nct);
       const reportedNcts=ownNcts.length?ownNcts:uniq(fromShared.nct_ids.map(x=>x.toUpperCase()));
       const namedCatalogue=identifiers.harmonize({names:[study.name],pmid});
       const cataloguedNames=namedCatalogue.provenance.some(p=>p.source_kind==='verified_trial_catalogue')?namedCatalogue.names:[];
       const reportedNames=uniq([...cataloguedNames,...formalNames(study.name),...fromShared.own_trial_names]);
       const trialIdentity=identifiers.harmonize({names:reportedNames,nct_ids:reportedNcts,pmid});
       const ncts=trialIdentity.nct_ids,names=trialIdentity.names;
-      const source={pmid,article,record,binding,calculated_effects:list(wrapper.calculated_effects),source_preferences:wrapper.source_preferences,review_bindings:wrapper.complementary_review_bindings,ncts,names,trial_identity:trialIdentity,task_id:wrapper.task_id||null,raw_record_sha256:hash(rawRecord),source_url:'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/',key:sourceKey(pmid,record.stage,record.source_sha256)};
+      const source={pmid,article,record,binding,calculated_effects:list(wrapper.calculated_effects),source_preferences:wrapper.source_preferences,review_bindings:wrapper.complementary_review_bindings,ncts,names,trial_identity:trialIdentity,task_id:wrapper.task_id||null,raw_record_sha256:hash(rawRecord),source_url:pmid.startsWith('doi:')?'https://doi.org/'+pmid.slice(4):'https://pubmed.ncbi.nlm.nih.gov/'+pmid+'/',key:sourceKey(pmid,record.stage,record.source_sha256)};
       if(wrapper.reviewed_full_text)source.reviewedFullText=wrapper.reviewed_full_text;
       const design=record.study_details&&anchored(source,record.study_details.evidence)?text(record.study_details.design_description):'';
       source.non_direct_design=nonDirectDesign([study.study_type,article.title,study.name,design].join(' '));
