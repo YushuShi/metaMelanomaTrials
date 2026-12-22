@@ -1,7 +1,96 @@
 /* Prepared evidence only: layout and interaction never parse or aggregate trial reports. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./treatment_map_effects.js'), require('./treatment_map_analysis.js'), require('./treatment_map_planning.js'), require('./treatment_map_charts.js'), require('./confidence_intervals.js'), require('./treatment_network_ui.js'), require('./radial_branch_panel.js'), require('./radial_branch_family.js'), String(factory));
-  else root.TreatmentMap = factory(root.TreatmentMapEffects, root.TreatmentMapAnalysis, root.TreatmentMapPlanning, root.TreatmentMapCharts, root.ConfidenceIntervals, root.TreatmentNetworkUI, root.RadialBranchPanel, root.RadialBranchFamily, String(factory));
+  const node = typeof module === 'object' && module.exports;
+  const Effects = node ? require('./treatment_map_effects.js') : root.TreatmentMapEffects;
+  const Planning = node ? require('./treatment_map_planning.js') : root.TreatmentMapPlanning;
+  const core = node
+    ? factory(Effects, require('./treatment_map_analysis.js'), Planning, require('./treatment_map_charts.js'), require('./confidence_intervals.js'), require('./treatment_network_ui.js'), require('./radial_branch_panel.js'), require('./radial_branch_family.js'), String(factory))
+    : factory(Effects, root.TreatmentMapAnalysis, Planning, root.TreatmentMapCharts, root.ConfidenceIntervals, root.TreatmentNetworkUI, root.RadialBranchPanel, root.RadialBranchFamily, String(factory));
+
+  // Sharing belongs outside the calculation factory. Its source identifies
+  // already prepared layouts and numerical results in the saved graph.
+  function capture(view) {
+    const {arms,plannedSide,alpha,power,sidedness,allocation,dropout,manualProbability}=view.planningSettings;
+    const settings={arms,plannedSide,alpha,power,sidedness,allocation,dropout,manualProbability};
+    // The calculator commits on change. Also reflect valid keyboard input in
+    // the address bar while focus is still in the numeric field.
+    const field=view.doc.activeElement;
+    if (field?.matches?.('.tm-planning-fields input') && view.root.contains(field) && Object.hasOwn(settings,field.name)) {
+      const percent=field.name==='power' || field.name==='manualProbability';
+      const value=field.value==='' && field.name==='manualProbability' ? null : field.valueAsNumber/(percent?100:1);
+      try { settings[field.name]=Planning.settings({...settings,[field.name]:value})[field.name]; }
+      catch { /* Keep the last complete value while the user is typing. */ }
+    }
+    return {
+      branch:view.branchId,layout:view.branchLayout,node:view.selectedId,left:view.radialLeftId,
+      mode:view.selectionMode,pair:view.selectedComparisonPairId,endpoint:view.selectedEndpoint,
+      scope:view.studyScope,tab:view.analysisTab,planning:view.planningEnabled,
+      settings,
+      inclusions:view.inclusionOrder.map(id=>[id,view.inclusionOverrides[id]]),
+      network:view.indirect?.sharedState?.()
+    };
+  }
+  function restore(view,saved) {
+    const {model}=view;
+    const branch=saved.branch==='all'||model.byId.has(saved.branch)?saved.branch:view.branchId;
+    if (view.layoutButtons.has(saved.layout)) view.branchLayout=saved.layout;
+    if (['all','trials','randomized'].includes(saved.scope)) view.studyScope=saved.scope;
+    // Time points and criteria can add endpoint keys beyond the base menu.
+    if (typeof saved.endpoint==='string' && !view.endpointDefinition(saved.endpoint)) {
+      view.availableEndpoints=Effects.availableEndpointOptions([...model.comparisons,...(model.graph.network_direct_evidence||[])]);
+    }
+    if (typeof saved.endpoint==='string' && view.endpointDefinition(saved.endpoint)) view.selectedEndpoint=saved.endpoint;
+    if (saved.settings && typeof saved.settings==='object' && !Array.isArray(saved.settings)) {
+      try { view.planningSettings=Planning.indirectSettings(saved.settings); }
+      catch { /* Keep the validated application defaults on a malformed link. */ }
+    }
+    view.planningEnabled=saved.planning===true;
+    if (Array.isArray(saved.inclusions) && saved.inclusions.length) {
+      const ids=new Set(model.comparisons.map(item=>item.id));
+      for (const row of saved.inclusions) {
+        if (!Array.isArray(row) || typeof row[1]!=='boolean' || !ids.delete(row[0])) continue;
+        view.inclusionOrder.push(row[0]);
+        view.inclusionOverrides[row[0]]=row[1];
+      }
+      view.analysisCache.clear();
+    }
+    view.setBranch(branch);
+    if (view.tree.nodes.some(item=>item.id===saved.left)) view.radialLeftId=saved.left;
+    const selected=view.tree.positions.has(saved.node)?saved.node:view.selectedId;
+    const edge=view.tree.comparisonEdges.find(item=>item.id===saved.pair &&
+      (item.root_id===selected || item.opponent_id===selected));
+    if (['comparison','node'].includes(saved.mode)) view.selectionMode=saved.mode;
+    if (['forest','bias','sensitivity'].includes(saved.tab)) view.analysisTab=saved.tab;
+    view.select(selected,{comparisonPairId:edge?.id,announce:false,preserveMode:true});
+    if (saved.network && typeof saved.network==='object' && !Array.isArray(saved.network)) {
+      view.indirect?.setActive(true,saved.network);
+    }
+  }
+  function mount(element,graph,options) {
+    const view=core.mount(element,graph,options),links=root.SharedView;
+    if (!links) return view;
+    let pending=links.read?.('map');
+    view.restoreSharedView=()=>{
+      if (!pending || view.advanced.pending || view.advanced.error) return;
+      restore(view,pending);
+      pending=null;
+      links.changed?.();
+    };
+    if (pending && !view.advanced.pending) {
+      // Initialize the filter signature before selecting a pooled-analysis tab.
+      view.setAdvancedFilters(view.advanced);
+      view.restoreSharedView();
+    }
+    // SVG controls and radial lists may handle keys without firing a click.
+    view.listen(element,'keydown',event=>{
+      if (['Enter',' ','Home','End','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)) links.changed?.();
+    },true);
+    links.register?.('map',()=>pending||capture(view));
+    return view;
+  }
+  const api=Object.freeze({...core,mount});
+  if (node) module.exports=api;
+  else root.TreatmentMap=api;
 })(typeof globalThis === 'undefined' ? this : globalThis, function (Effects, Analysis, Planning, Charts, ConfidenceIntervals, NetworkUI, RadialPanel, RadialFamily, sourceCode) {
   'use strict';
   const NS = 'http://www.w3.org/2000/svg';

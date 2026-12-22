@@ -59,6 +59,7 @@
   function render(host,payload) {
     if (![1,2].includes(payload?.schema_version) || !Array.isArray(payload.reports)) throw new Error('New findings could not be read.');
     const previousQuery = host.querySelector('[data-trial-search]')?.value || '';
+    const shared = globalThis.SharedView?.read('new-findings');
     host.innerHTML = '<div class="panel-heading"><div class="evidence-tab-heading"><h2>New findings</h2>' +
       TrialSearch.field('New findings') + '</div></div><p class="evidence-tab-note" role="status" data-findings-count></p><div data-findings-results></div>';
     const input = host.querySelector('[data-trial-search]');
@@ -76,9 +77,10 @@
       const legend = '<div class="findings-legend"><span class="finding-study-key">Trial report with a significant result</span><mark class="finding-significant">Significant trial finding</mark><span class="finding-protective">Protective effect (benefit-oriented ln ratio &lt; −0.3)</span></div>';
       results.innerHTML = count ? legend + `<div class="table-scroll"><table class="evidence-tab-table study-evidence-grid"><thead><tr>${headings.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>` : '';
     }
-    input.value = previousQuery;
+    input.value = typeof shared?.query === 'string' ? shared.query : previousQuery;
     input.addEventListener('input', update);
     update();
+    globalThis.SharedView?.register('new-findings', () => ({query:input.value}));
   }
   return {render};
 });

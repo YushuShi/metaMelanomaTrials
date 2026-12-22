@@ -1560,6 +1560,9 @@
 if (typeof document !== 'undefined') (() => {
   const $ = (id) => document.getElementById(id);
   const FIXED_DISEASE = 'cutaneous_melanoma';
+  const links = globalThis.SharedView;
+  const initialStudies = links?.read('articles');
+  const initialAdvanced = links?.read('advanced');
   const number = new Intl.NumberFormat('en-US');
   const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
   const defaults = {
@@ -1642,6 +1645,7 @@ if (typeof document !== 'undefined') (() => {
       if (!data.source_file_sha256 || data.source_file_sha256 !== version.source_file_sha256)
         throw new Error('The saved table and study publication differ.');
       tab.render(panel, data);
+      globalThis.SharedView?.place();
       panel.dataset.sourceVersion = data.source_file_sha256;
     })().catch(() => {
       delete panel.dataset.sourceVersion;
@@ -1677,6 +1681,10 @@ if (typeof document !== 'undefined') (() => {
     });
     document.title = `${titles[name]} · metaMelanomaTrials`;
     if(name==='analysis')selectAnalysisTab(requestedTab, false, sourceRoute);
+    else {
+      links?.show(name);
+      if (['summary','dotplot','sample-size','studies'].includes(name)) ensureStudyData().catch(()=>{});
+    }
     if (focus) $('main').focus({ preventScroll: true });
     if (sourceRoute) openOutcomeSource(sourceRoute);
   }
@@ -1705,7 +1713,9 @@ if (typeof document !== 'undefined') (() => {
   function readSettings() {
     const fallback = defaultSettings();
     try {
-      const value = JSON.parse(localStorage.getItem('metaCutaneousMelanomaTrial.settings.v1') || '{}');
+      const shared = globalThis.SharedView;
+      const value = shared?.active ? shared.read('options') :
+        JSON.parse(localStorage.getItem('metaCutaneousMelanomaTrial.settings.v1') || '{}');
       if (!value || typeof value !== 'object' || Array.isArray(value)) return fallback;
       // Screening history stays in saved evidence; the public study list always
       // uses current retained reports, including on devices with older settings.
@@ -1725,6 +1735,87 @@ if (typeof document !== 'undefined') (() => {
     return { include_history:false,record_policy:'latest',network_model:'common',arms:2,allocation_ratio:1,sidedness:2,power:.8,alpha:.05,
       manualProbability:null };
   }
+  // Settings are applied independently of the editable draft on Settings.
+  // An explicitly shared default must also override a recipient's preferences.
+  function choose(select,value){
+    if(typeof value!=='string'||!value)return false;
+    const previous=select.value;
+    select.value=value;
+    if(select.selectedIndex<0||select.selectedOptions[0].disabled){select.value=previous;return false;}
+    return true;
+  }
+  function shareFields(name,ids){
+    const values=links.read(name);
+    for(const id of ids){
+      const field=$(id),value=values?.[id];
+      if(typeof value!=='string')continue;
+      if(field.tagName==='SELECT')choose(field,value);
+      else field.value=value;
+    }
+    links.register(name,()=>Object.fromEntries(ids.map(id=>[id,$(id).value])));
+  }
+  let summaryReady=false;
+  function restoreSummaryControls(){
+    if(!links||summaryReady||state.datasetError)return;
+    summaryReady=true;
+    shareFields('summary',['summary-endpoint']);
+    shareFields('dotplot',['matrix-endpoint']);
+    shareFields('sample-size',['planning-endpoint','planning-baseline','planning-followup']);
+  }
+  function setupSharedControls(){
+    links.register('options',()=>Object.fromEntries(Object.entries(state.settings)
+      .filter(([key,value])=>settingsDefaults[key]!==value)));
+    state.expandedPanels=new Set(list(initialAdvanced?.expanded).filter(id =>
+      ['map-advanced','underpowered-advanced','trial-outcomes-advanced'].includes(id)));
+    links.register('advanced',()=>{
+      const filters=Object.fromEntries(Object.entries(state.advanced).filter(([,value])=>value!=='all'));
+      if(state.expandedPanels.size)filters.expanded=[...state.expandedPanels];
+      return filters;
+    });
+    shareFields('settings',['analysis-record-policy','network-model','planning-arms','planning-allocation',
+      'planning-sidedness','planning-power','planning-alpha','planning-reference-rate']);
+    displayPlanningFields();
+    if(!initialStudies)return;
+    const saved=initialStudies;
+    state.trialsOnly=saved.trialsOnly===true;
+    if(saved.sort==='author')state.scopedSort='author';
+    if(saved.order==='asc')state.scopedOrder='asc';
+    if(typeof saved.query==='string')state.studyTrialQuery=studySearchInput.value=saved.query;
+    if(typeof saved.outcome==='string')studyNetwork.endpoint=saved.outcome;
+    if(typeof saved.target==='string')studyNetwork.target=saved.target;
+    if(Array.isArray(saved.paths))pendingPathways=saved.paths;
+    if(Number.isSafeInteger(saved.page)&&saved.page>0)state.pendingStudyPage=saved.page;
+    if(typeof saved.comparison==='string')pendingComparison=saved.comparison;
+  }
+
+  let studyControlsReady=false,pendingComparison,pendingPathways;
+  function restoreStudyControls(){
+    if(!links || studyControlsReady || state.datasetError)return false;
+    studyControlsReady=true;
+    let selected=false;
+    // Restore both native IDs together before constraining either picker. An
+    // exact regimen and all regimens containing its agent have distinct IDs.
+    for(const role of ['endpoint','intervention','comparator']){
+      const select=$('analysis-'+role);
+      if(choose(select,initialStudies?.[role])){
+        selected=true;
+        if(role!=='endpoint')globalThis.TreatmentPicker?.enhance(select)?.sync();
+      }
+    }
+    links.register('articles',()=>({
+      intervention:$('analysis-intervention').value||undefined,
+      comparator:$('analysis-comparator').value||undefined,
+      endpoint:$('analysis-endpoint').value||undefined,
+      comparison:pendingComparison||$('analysis-comparison').value||undefined,
+      expanded:state.advancedExpanded, trialsOnly:state.trialsOnly||undefined,
+      query:state.studyTrialQuery||undefined, sort:state.scopedSort, order:state.scopedOrder,
+      page:state.pendingStudyPage||state.scopedPage,
+      outcome:studyNetwork.endpoint||undefined, target:studyNetwork.target||undefined,
+      paths:pendingPathways||currentPathways()
+    }));
+    return selected;
+  }
+
   function displaySettings() {
     const bindings = { 'analysis-record-policy': 'record_policy', 'network-model': 'network_model','planning-arms':'arms', 'planning-allocation': 'allocation_ratio', 'planning-sidedness': 'sidedness', 'planning-power': 'power', 'planning-alpha': 'alpha' };
     for (const [id, key] of Object.entries(bindings)) $(id).value = String(state.settings[key]);
@@ -1820,7 +1911,10 @@ if (typeof document !== 'undefined') (() => {
     for(const row of numerical)if(row.endpoint)endpoints.set(row.endpoint,human(row.endpoint));
     if(!endpoints.size)for(const endpoint of ['overall_survival','progression_free_survival','response','adverse_events','recurrence'])endpoints.set(endpoint,human(endpoint));
     for(const prefix of ['analysis','summary','matrix','planning']){options(`${prefix}-endpoint`,[...endpoints].map(([id,label])=>[id,charts.endpointOptionLabel(id)||label]).sort((a,b)=>a[1].localeCompare(b[1])),'All endpoints');updateAvailability(prefix);}
-    refreshStudyChoices();renderAnalysis();renderSummary();renderMatrix();renderPlanning();renderPrisma();
+    restoreSummaryControls();
+    refreshStudyChoices();
+    if(restoreStudyControls())refreshStudyChoices();
+    renderAnalysis();renderSummary();renderMatrix();renderPlanning();renderPrisma();
   }
 
   function currentTreatmentAnalysis(row){
@@ -1866,6 +1960,10 @@ if (typeof document !== 'undefined') (() => {
     return { trials_only:state.trialsOnly===true, include_history:state.settings.include_history===true, comparator:treatment('comparator'), intervention:treatment('intervention'), endpoint, measure: selectedMeasure('analysis'), include_orr:endpoint==='response', orr_only:endpoint==='response', treatment_labels:state.drugLabels, evidence_registry:state.scopedPayload?.evidence_registry,advanced:state.advanced,clinical_classifications:state.clinicalClassifications,clinical_content_sha256:state.quantitativeSnapshot?.clinical_evidence?.content_sha256 };
   }
   function readAdvancedSelections(){
+    if(links?.active){
+      const filters=Object.entries(initialAdvanced||{}).filter(([,value])=>typeof value==='string');
+      return globalThis.AdvancedFilters.normalizeSelections(Object.fromEntries(filters));
+    }
     try{const saved=JSON.parse(localStorage.getItem('metaMelanomaTrials.advanced-filters.v1')||'{}');return globalThis.AdvancedFilters.normalizeSelections(saved.selections||{});}catch{return globalThis.AdvancedFilters.resetSelections();}
   }
   function invalidateAdvancedEvidence(){state.advancedEpoch++;state.advancedCache.clear();}
@@ -1892,9 +1990,14 @@ if (typeof document !== 'undefined') (() => {
   }
   function refreshTabAdvancedPanels(){for(const view of tabAdvancedPanels)view.refresh();}
   function mountTabAdvanced(heading,body,id,getEvidence,onSelectionChanged){
-    let expanded=false,revision=0,destroyed=false;
+    const panels=state.expandedPanels??=new Set();
+    let expanded=panels.has(id),revision=0,destroyed=false;
     const panel=globalThis.AdvancedFilterPanel.mount({heading,body,id,
-      onToggle(){expanded=!expanded;refresh();},onChange:advancedChanged,onReset:()=>advancedChanged()});
+      onToggle(){
+        expanded=!expanded;
+        if(expanded)panels.add(id);else panels.delete(id);
+        refresh();
+      },onChange:advancedChanged,onReset:()=>advancedChanged()});
     async function refresh(){
       if(destroyed)return;
       const current=++revision,selections=state.advanced,active=globalThis.AdvancedFilters.activeCount(selections);
@@ -2057,6 +2160,19 @@ if (typeof document !== 'undefined') (() => {
     return [...new Set(parts)].join(' · ');
   }
   const pathwayChoices=new Map();
+  // Only export overrides belonging to this pair, population and outcome.
+  // Scope the compact URL keys to the loaded graph when restoring them.
+  function currentPathways(){
+    if(!studyNetwork.pair)return;
+    const pair=JSON.stringify([...studyNetwork.pair].sort()), filters=JSON.stringify(state.advanced);
+    const selected=[];
+    for(const [key,excluded] of pathwayChoices){
+      const [release,ids,endpoint,target,advanced]=JSON.parse(key);
+      if(release===treatmentMapContent && JSON.stringify(ids)===pair && JSON.stringify(advanced)===filters)
+        selected.push([endpoint,target,[...excluded]]);
+    }
+    return selected.length ? selected : undefined;
+  }
   function studyPathwaySelection(result,first,second,model) {
     const key=JSON.stringify([treatmentMapContent,[first,second].sort(),result.endpoint.key,result.network.target,state.advanced]);
     const options={network:result.network,pair:result.pair,first,second,measure:result.endpoint.measure,model,
@@ -2177,6 +2293,16 @@ if (typeof document !== 'undefined') (() => {
       }
       if(!studyNetwork.pair)return;
       const catalog=studyNetwork.catalog,[comparator,intervention]=studyNetwork.pair;
+      if(pendingPathways){
+        const pair=[comparator,intervention].sort();
+        for(const row of pendingPathways){
+          if(!Array.isArray(row)||!Array.isArray(row[2]))continue;
+          const key=JSON.stringify([treatmentMapContent,pair,row[0],row[1],state.advanced]);
+          pathwayChoices.set(key,new Set(row[2].filter(id=>typeof id==='string')));
+        }
+        pendingPathways=null;
+        globalThis.SharedView?.changed();
+      }
       const endpoints=api.endpointChoices(graph,family,charts.endpointLabel(family));
       const title=`<h3 class="study-indirect-heading">${escape(catalog.labels.get(intervention))} versus ${escape(catalog.labels.get(comparator))}</h3>`;
       if(!endpoints.length) {
@@ -2296,7 +2422,13 @@ if (typeof document !== 'undefined') (() => {
     const visible = prepared ? state.studyPreview.rows || prepared.rows : current.visibleMatches || charts.visibleStudyMatches(current.matches,{registry,labels:state.drugLabels});
     const rows = charts.currentStudyRows(visible,registry,state);
     const size = 10, pages = Math.max(1, Math.ceil(rows.length / size));
+    if(!loading && state.pendingStudyPage){
+      state.scopedPage=state.pendingStudyPage;
+      state.pendingStudyPage=null;
+      resetPage=false;
+    }
     state.scopedPage = resetPage ? 1 : Math.max(1, Math.min(state.scopedPage || 1, pages));
+    if(!loading)globalThis.SharedView?.changed();
     const start = (state.scopedPage - 1) * size;
     $('download-study-table').disabled=loading||!!state.studyPreview?.busy||!rows.length;
     if($('trial-only-toggle')){$('trial-only-toggle').disabled=loading;$('trial-only-toggle').setAttribute('aria-pressed',String(state.trialsOnly===true));}
@@ -2327,6 +2459,10 @@ if (typeof document !== 'undefined') (() => {
     const matches = savedAnalyses().filter(row=>analysisMatch(row)&&advancedSavedMatches(row)), selector = $('analysis-comparison'), previous = selector.value;
     selector.innerHTML = '<option value="">Select a comparison</option>' + matches.map((row,index) => `<option value="${index}">${escape(comparisonLabel(row))}</option>`).join('');
     if (matches.length === 1) selector.value='0'; else if(previous!=='' && Number(previous)<matches.length) selector.value=previous;
+    if(!state.loading && pendingComparison){
+      choose(selector,pendingComparison);
+      pendingComparison=null;
+    }
     selector.disabled=!matches.length;$('analysis-comparison-field').hidden=matches.length<=1;
     const analysis=selector.value===''?null:matches[Number(selector.value)];state.selectedAnalysis=analysis;
     if(autoTab==='always'||(autoTab==='if-empty'&&!analysis))selectAnalysisTab(analysis?'forest':'articles');
@@ -2441,6 +2577,7 @@ if (typeof document !== 'undefined') (() => {
     else openStudiesTab();
     const hash = sourceRoute ? '#' + sourceRoute : name === 'articles' ? '#analysis' : '#' + name;
     if (location.hash !== hash) history.replaceState(null, '', hash);
+    links?.show(name);
   }
 
   function normalizeReports(payload) {
@@ -2750,11 +2887,12 @@ if (typeof document !== 'undefined') (() => {
       options('analysis-endpoint',data.endpoints.map(row=>[row.id,row.label]),'All endpoints');
       const disabled=new Set(data.endpoints.filter(row=>!row.enabled).map(row=>row.id));
       for(const option of $('analysis-endpoint').options)option.disabled=disabled.has(option.value);
-      if(state.trialsOnly)preview.menuKeys={};
+      const restored=restoreStudyControls();
+      if(state.trialsOnly||restored)preview.menuKeys={};
       advancedPanel?.update({active:0,expanded:false,facets:[],summary:data.summary,loading:false,unavailable:false});
       $('data-notice').hidden=true;
       preview.epoch=state.advancedEpoch;
-      if(globalThis.AdvancedFilters.activeCount(state.advanced)||state.trialsOnly)refreshPreparedStudies();
+      if(restored||state.advancedExpanded||globalThis.AdvancedFilters.activeCount(state.advanced)||state.trialsOnly)refreshPreparedStudies();
       else renderStudies(false);
     } catch(error) {
       if(state.studyPreview?.version?.study_filter_index_sha256){
@@ -2988,7 +3126,11 @@ if (typeof document !== 'undefined') (() => {
     const controller=treatmentMapController;
     if(!controller)return;
     const revision=++mapFilterRevision,selections=state.advanced,engine=globalThis.AdvancedFilters,active=engine.activeCount(selections)>0;
-    if(!active){controller.setAdvancedFilters({active:false,matches:{}});return;}
+    if(!active){
+      controller.setAdvancedFilters({active:false,matches:{}});
+      controller.restoreSharedView?.();
+      return;
+    }
     const options=clinicalFilterOptions(),keys=Object.keys(selections).filter(key=>selections[key]!=='all');
     const label=engine.definitions.filter(def=>keys.includes(def.key)).map(def=>def.choices.find(choice=>choice.value===selections[def.key])?.label||selections[def.key]).join(' · ');
     const prepared=hasPreparedMapFilters();
@@ -3002,8 +3144,10 @@ if (typeof document !== 'undefined') (() => {
       if(revision!==mapFilterRevision||controller!==treatmentMapController)return;
       const matches=data?globalThis.AdvancedFast.networkMatches(data,comparisons,selections):networkFilterMatches(comparisons,selections,options,keys);
       const {nodeIds}=data?globalThis.AdvancedFast.mapEvidence(data,selections,false):await mapFilterEvidence(selections,false,options);
-      if(revision===mapFilterRevision&&controller===treatmentMapController)
+      if(revision===mapFilterRevision&&controller===treatmentMapController){
         controller.setAdvancedFilters({active,selections,matches,label,signature,nodeIds});
+        controller.restoreSharedView?.();
+      }
     }catch{
       if(revision===mapFilterRevision&&controller===treatmentMapController)
         controller.setAdvancedFilters({active,selections,matches:{},error:'Filtered map evidence is unavailable.',label:'Filtered map evidence is unavailable.',signature:signature+'-unavailable',nodeIds:new Set()});
@@ -3040,7 +3184,7 @@ if (typeof document !== 'undefined') (() => {
         if(!graph.view_snapshot)treatmentMapFullGraph=graph;
         if(changed){
           treatmentMapController?.destroy();
-          const advanced=globalThis.AdvancedFilters.activeCount(state.advanced)>0?{active:true,matches:{},label:'Loading selected filters…'}:{active:false,matches:{}};
+          const advanced=globalThis.AdvancedFilters.activeCount(state.advanced)>0?{active:true,pending:true,matches:{},label:'Loading selected filters…'}:{active:false,matches:{}};
           treatmentMapController=globalThis.TreatmentMap.mount(target,graph,{
             advanced, networkModel:state.settings?.network_model || 'common',planningSettings:state.settings,
             loadNetworkGraph:()=>Array.isArray(graph.network_direct_evidence) ? graph : fullTreatmentMap(graph.content_sha256),
@@ -3056,6 +3200,7 @@ if (typeof document !== 'undefined') (() => {
             mountAdvanced:(heading,body)=>mountTabAdvanced(heading,body,'map-advanced',mapFilterEvidence),
             renderNodeStudies:(root,node)=>mountNodeStudies(root,node,graph)
           });
+          globalThis.SharedView?.place();
           treatmentMapContent=graph.content_sha256;
           syncTreatmentMapAdvanced();
           if(advanced.active&&!hasPreparedMapFilters())ensureStudyData().catch(()=>{});
@@ -3225,9 +3370,10 @@ if (typeof document !== 'undefined') (() => {
   $('settings-form').addEventListener('submit', (event) => { event.preventDefault(); saveSettings(); });
   $('planning-arms').addEventListener('change',displayPlanningFields);
   $('reset-settings').addEventListener('click', () => saveSettings(true));
-  state.advancedExpanded=globalThis.AdvancedFilters.activeCount(state.advanced)>0;
+  state.advancedExpanded=typeof initialStudies?.expanded==='boolean' ? initialStudies.expanded : globalThis.AdvancedFilters.activeCount(state.advanced)>0;
   advancedPanel=globalThis.AdvancedFilterPanel.create({toggle:$('advanced-filter-toggle'),panel:$('advanced-filter-panel'),fields:$('advanced-filter-fields'),reset:$('reset-advanced-filters'),status:$('advanced-filter-status'),evidence:$('advanced-evidence-count'),onToggle:()=>{state.advancedExpanded=!state.advancedExpanded;withStudyDetails(renderAdvancedFilters,'expand');},onChange:advancedChanged,onReset:()=>advancedChanged()});
-  displaySettings(); showView(location.hash.slice(1));
+  displaySettings();
+  if(links)setupSharedControls();
+  showView(location.hash.slice(1));
   renderAnalysis(); renderMainArticles(); renderSummary(); renderMatrix(); renderPlanning(); renderPrisma(); refreshEvidenceFreshness();
-  if (state.currentView !== 'analysis' && state.currentView !== 'about' && state.currentView !== 'settings') ensureStudyData().catch(()=>{});
 })();

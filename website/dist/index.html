@@ -17,6 +17,8 @@
   <link rel="stylesheet" href="./radial_branch_panel.css">
   <link rel="stylesheet" href="./phase_comparison.css">
   <link rel="stylesheet" href="./trial_outcomes.css">
+  <link rel="stylesheet" href="./shared_view.css">
+  <script src="./shared_view.js" defer></script>
   <script src="./semantic_numeric_display.js" defer></script>
   <script src="./evidence_display.js" defer></script>
   <script src="./numeric_evidence_release.js" defer></script>
@@ -123,7 +125,7 @@
               <label><span>Endpoint</span><select id="analysis-endpoint"><option value="">Select an endpoint</option></select></label>
               <button class="primary-button" type="submit">View analysis</button>
             </div>
-            <div class="study-filter-options">
+            <div class="study-filter-options" id="study-link-tools">
               <button type="button" class="advanced-filter-toggle" id="advanced-filter-toggle" aria-expanded="false" aria-controls="advanced-filter-panel"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg><span class="advanced-filter-text">Advanced filter</span></button>
             </div>
             <section class="advanced-filters" id="advanced-filter-panel" aria-label="Advanced filter" hidden>

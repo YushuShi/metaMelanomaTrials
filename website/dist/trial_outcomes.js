@@ -267,14 +267,18 @@
   function mount(panel,data,{attachAdvanced,resultHref}) {
     if (data?.schema_version!==1 || !Array.isArray(data.rows)) throw Error('Trial Outcomes data unavailable.');
     const previousEndpoint = panel.querySelector('[data-outcomes-endpoint]')?.value || '';
+    const shared = globalThis.SharedView?.read('trial-outcomes');
     mounted.get(panel)?.destroy();
     panel.innerHTML='<div class="panel-heading"><div class="evidence-tab-heading" data-outcomes-heading><h2>Trial Outcomes</h2></div>'+
       '<label class="to-endpoint">Endpoint<select required data-outcomes-endpoint><option value="">Select an endpoint</option>'+
       endpoints.map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label></div>'+
       '<div data-outcomes-advanced></div><div class="to-chart" data-outcomes-chart></div>';
     const endpoint=panel.querySelector('[data-outcomes-endpoint]'), chart=panel.querySelector('[data-outcomes-chart]');
-    endpoint.value = previousEndpoint;
+    endpoint.value = shared?.endpoint === '' || endpoints.some(([id])=>id===shared?.endpoint) ? shared.endpoint : previousEndpoint;
     let selected=Advanced.resetSelections(), options={}, sort=null, controls, lastKey, lastClassifications, lastRegistry;
+    if (['year','estimate'].includes(shared?.sort?.column) && ['ascending','descending'].includes(shared.sort.direction)) {
+      sort={column:shared.sort.column,direction:shared.sort.direction};
+    }
     const candidates=()=>data.rows.filter(row=>!endpoint.value || row.endpoint===endpoint.value);
     function render(){
       const key = JSON.stringify([endpoint.value,selected,sort]);
@@ -311,6 +315,7 @@
     render();
     const controller = {destroy:()=>controls?.destroy()};
     mounted.set(panel,controller);
+    globalThis.SharedView?.register('trial-outcomes',()=>({endpoint:endpoint.value,sort}));
     return controller;
   }
   return Object.freeze({mount,visibleGroups,renderChart});

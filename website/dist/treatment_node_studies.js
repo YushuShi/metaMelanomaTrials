@@ -208,6 +208,17 @@
       const option=make('option',endpointSelect,api.endpointOptionLabel(endpoint));
       option.value=endpoint;
     }
+    // The study table is lazy-loaded. Never apply a previous node's table
+    // settings while switching branches, even if both lists share endpoints.
+    const shared=globalThis.SharedView?.read?.('mapStudies');
+    if(shared?.node===node.id){
+      if(endpointKeys.includes(shared.endpoint))state.endpoint=shared.endpoint;
+      if(['year','author'].includes(shared.sort))state.sort=shared.sort;
+      if(shared.order==='asc')state.order='asc';
+      if(Number.isSafeInteger(shared.page)&&shared.page>0)state.page=shared.page;
+      state.trialsOnly=shared.trialsOnly===true;
+      endpointSelect.value=state.endpoint;
+    }
     const trials=make('button',actions,'Trial Only','secondary-button'),csv=make('button',actions,'Download CSV','secondary-button');trials.type=csv.type='button';trials.setAttribute('aria-pressed','false');csv.title='Download all matching reports across all pages';
     const scroll=make('div',root,undefined,'table-scroll'),table=make('table',scroll,undefined,'scoped-studies-table tm-exact-studies-table'),head=make('tr',make('thead',table)),sorts={};
     for(const [label,key]of [['Study'],['First author','author'],['Year','year'],['PMID'],['Trial name'],['NCT number'],['Group'],['Comparator'],['Intervention'],['Sample size'],['Effect size (CI)']]){
@@ -229,10 +240,13 @@
       range.textContent=rows.length?`${first+1}–${Math.min(first+pageSize,rows.length)} of ${rows.length} reports`:'0 reports';page.textContent=`Page ${state.page} of ${pages}`;previous.disabled=state.page<=1;next.disabled=state.page>=pages;csv.disabled=!rows.length;
       for(const [key,entry]of Object.entries(sorts)){const active=state.sort===key;entry.th.setAttribute('aria-sort',active?(state.order==='asc'?'ascending':'descending'):'none');entry.b.textContent=entry.label+' '+(active?(state.order==='asc'?'↑':'↓'):'↕');}
       trials.setAttribute('aria-pressed',String(state.trialsOnly));
+      globalThis.SharedView?.changed?.();
     }
     endpointSelect.addEventListener('change',()=>{state.endpoint=endpointSelect.value;state.page=1;render();});
     trials.addEventListener('click',()=>{state.trialsOnly=!state.trialsOnly;state.page=1;render();});previous.addEventListener('click',()=>{state.page--;render();});next.addEventListener('click',()=>{state.page++;render();});csv.addEventListener('click',()=>download(api.studyTableCSV(selected(),{...options,include_missing_n:true}),node));
-    render();return {matches:all,render,destroy(){root.replaceChildren();}};
+    render();
+    globalThis.SharedView?.register?.('mapStudies',()=>({node:node.id,...state}));
+    return {matches:all,render,destroy(){root.replaceChildren();}};
   }
   return Object.freeze({sourceMatches,filterIndex,matchingNodes,subsetStudy,matches,counterpartCounts,independentStudyIds,endpoints,preparedRows,loadPreview,mount});
 });

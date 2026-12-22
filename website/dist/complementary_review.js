@@ -158,7 +158,13 @@
           const payload = await response.json();
           const tables = definitions.map(def => orderedRows(payload,def));
           const sections = definitions.map(() => host.ownerDocument.createElement('section'));
-          previous = definitions.map((def,i) => drawSection(sections[i],def,tables[i],previous[i]?.(),payload.astra));
+          const saved=globalThis.SharedView?.read('about');
+          previous = definitions.map((def,i) => {
+            const view=saved?.[def.key];
+            const initial=typeof view?.query==='string' && Number.isSafeInteger(view.page) ? view : undefined;
+            return drawSection(sections[i],def,tables[i],previous[i]?.() || initial,payload.astra);
+          });
+          globalThis.SharedView?.register('about',()=>Object.fromEntries(definitions.map((def,i)=>[def.key,previous[i]?.()])));
           if (payload.astra) sections.reverse();
           host.replaceChildren(...sections);
           loaded = true;

@@ -2,8 +2,8 @@
   "schema_version": 1,
   "repository": "https://github.com/YushuShi/metaMelanomaTrials",
   "visibility": "public",
-  "built_at": "2026-12-20T23:49:26.854079+00:00",
-  "scientific_snapshot_changed": true,
+  "built_at": "2026-12-22T18:57:51.871790+00:00",
+  "scientific_snapshot_changed": false,
   "files": [
     {
       "path": "app.py",
@@ -1908,11 +1908,11 @@
     },
     {
       "path": "website/dist/app.js",
-      "sha256": "1dfc2bb8923870c7fc16027c7be9b994fb200c5b5a6eaadd4bc62d10fcc9e76d",
-      "bytes": 292168,
+      "sha256": "9bdea6a79c52d0fc4fa572f66a67e216e841485ae530e89e8fa6ec5491cd2e65",
+      "bytes": 298729,
       "original_path": "website/dist/app.js",
-      "original_sha256": "1dfc2bb8923870c7fc16027c7be9b994fb200c5b5a6eaadd4bc62d10fcc9e76d",
-      "original_bytes": 292168,
+      "original_sha256": "9bdea6a79c52d0fc4fa572f66a67e216e841485ae530e89e8fa6ec5491cd2e65",
+      "original_bytes": 298729,
       "gzip": false
     },
     {
@@ -1935,11 +1935,11 @@
     },
     {
       "path": "website/dist/complementary_review.js",
-      "sha256": "804cb9853a0429bfaca8b744422700a6e53d031f865cf130bc69db1836d43a6e",
-      "bytes": 11302,
+      "sha256": "48ea2a205b0247dc9d96c5cff9a52dfdae05c60a5840300b8e00720488653cc2",
+      "bytes": 11687,
       "original_path": "website/dist/complementary_review.js",
-      "original_sha256": "804cb9853a0429bfaca8b744422700a6e53d031f865cf130bc69db1836d43a6e",
-      "original_bytes": 11302,
+      "original_sha256": "48ea2a205b0247dc9d96c5cff9a52dfdae05c60a5840300b8e00720488653cc2",
+      "original_bytes": 11687,
       "gzip": false
     },
     {
@@ -9720,11 +9720,11 @@
     },
     {
       "path": "website/dist/index.html",
-      "sha256": "82dea69ebe77b19ce4848d8753084fc4cc58dd57ece724104958be2af712fd4d",
-      "bytes": 21080,
+      "sha256": "acff0a5e73067daf358b5f37523aa99b248971cf243d5ba9b6806e010fc10176",
+      "bytes": 21202,
       "original_path": "website/dist/index.html",
-      "original_sha256": "82dea69ebe77b19ce4848d8753084fc4cc58dd57ece724104958be2af712fd4d",
-      "original_bytes": 21080,
+      "original_sha256": "acff0a5e73067daf358b5f37523aa99b248971cf243d5ba9b6806e010fc10176",
+      "original_bytes": 21202,
       "gzip": false
     },
     {
@@ -9738,11 +9738,11 @@
     },
     {
       "path": "website/dist/new_findings.js",
-      "sha256": "def948cb46a01f1ac363f666d4973a75d293d651542676555b729888a66a1b74",
-      "bytes": 6826,
+      "sha256": "a95bc1633086021017aa0f982b69727e731c874e811a4ac3c361ef842a731e45",
+      "bytes": 7023,
       "original_path": "website/dist/new_findings.js",
-      "original_sha256": "def948cb46a01f1ac363f666d4973a75d293d651542676555b729888a66a1b74",
-      "original_bytes": 6826,
+      "original_sha256": "a95bc1633086021017aa0f982b69727e731c874e811a4ac3c361ef842a731e45",
+      "original_bytes": 7023,
       "gzip": false
     },
     {
@@ -9792,11 +9792,11 @@
     },
     {
       "path": "website/dist/phase_comparison.js",
-      "sha256": "f01f13d4af0d472a80ab4ef069b094f2cc0899143eb0d92cfe3395ed49dc559c",
-      "bytes": 17609,
+      "sha256": "8e6d014250f2fd40b51f3e5c48a06013a219425c245944cdb4216d0004c17a01",
+      "bytes": 18807,
       "original_path": "website/dist/phase_comparison.js",
-      "original_sha256": "f01f13d4af0d472a80ab4ef069b094f2cc0899143eb0d92cfe3395ed49dc559c",
-      "original_bytes": 17609,
+      "original_sha256": "8e6d014250f2fd40b51f3e5c48a06013a219425c245944cdb4216d0004c17a01",
+      "original_bytes": 18807,
       "gzip": false
     },
     {
@@ -9887,6 +9887,24 @@
       "original_path": "website/dist/semantic_numeric_display.js",
       "original_sha256": "0e416ab0ff796e5c11372803c0f868b1ca9d456b4d78d7528bc29dc3c43667d6",
       "original_bytes": 6235,
+      "gzip": false
+    },
+    {
+      "path": "website/dist/shared_view.css",
+      "sha256": "1073527d5f719249330f9897be90a3534a1acf8e30515f427ff3c7265c395666",
+      "bytes": 1881,
+      "original_path": "website/dist/shared_view.css",
+      "original_sha256": "1073527d5f719249330f9897be90a3534a1acf8e30515f427ff3c7265c395666",
+      "original_bytes": 1881,
+      "gzip": false
+    },
+    {
+      "path": "website/dist/shared_view.js",
+      "sha256": "662fa22b0aa3ad0f94a8b2ca1996f38dfe7f5254c7af21e3f762d0dfa17628fe",
+      "bytes": 4181,
+      "original_path": "website/dist/shared_view.js",
+      "original_sha256": "662fa22b0aa3ad0f94a8b2ca1996f38dfe7f5254c7af21e3f762d0dfa17628fe",
+      "original_bytes": 4181,
       "gzip": false
     },
     {
@@ -9999,11 +10017,11 @@
     },
     {
       "path": "website/dist/treatment_map.js",
-      "sha256": "488ac8e45e51d16edd90b7d8a281f707b213fa6509efad43fe347ff8350500fa",
-      "bytes": 137977,
+      "sha256": "ddfa667e7d2f91ca583d1296bd64168029a0703e7208c5e2b593ab38dd9d96bc",
+      "bytes": 142818,
       "original_path": "website/dist/treatment_map.js",
-      "original_sha256": "488ac8e45e51d16edd90b7d8a281f707b213fa6509efad43fe347ff8350500fa",
-      "original_bytes": 137977,
+      "original_sha256": "ddfa667e7d2f91ca583d1296bd64168029a0703e7208c5e2b593ab38dd9d96bc",
+      "original_bytes": 142818,
       "gzip": false
     },
     {
@@ -10107,20 +10125,20 @@
     },
     {
       "path": "website/dist/treatment_network_ui.js",
-      "sha256": "561c575ec97d460a1db14331d5e41a207675da5b6559b6bac24fff8b49e4a11a",
-      "bytes": 32331,
+      "sha256": "b71c54f778a21714fed5d01d04439106ffc752976c3a6d52e73f685098754319",
+      "bytes": 34964,
       "original_path": "website/dist/treatment_network_ui.js",
-      "original_sha256": "561c575ec97d460a1db14331d5e41a207675da5b6559b6bac24fff8b49e4a11a",
-      "original_bytes": 32331,
+      "original_sha256": "b71c54f778a21714fed5d01d04439106ffc752976c3a6d52e73f685098754319",
+      "original_bytes": 34964,
       "gzip": false
     },
     {
       "path": "website/dist/treatment_node_studies.js",
-      "sha256": "0f876d49d9f4d25524bfe441be583087d503e213f33745d1efac3384b717a864",
-      "bytes": 19852,
+      "sha256": "359a774bf25a117b1e925294d4700a20aab0a6d6e627e79083ccf9b77e030e5b",
+      "bytes": 20611,
       "original_path": "website/dist/treatment_node_studies.js",
-      "original_sha256": "0f876d49d9f4d25524bfe441be583087d503e213f33745d1efac3384b717a864",
-      "original_bytes": 19852,
+      "original_sha256": "359a774bf25a117b1e925294d4700a20aab0a6d6e627e79083ccf9b77e030e5b",
+      "original_bytes": 20611,
       "gzip": false
     },
     {
@@ -10179,11 +10197,11 @@
     },
     {
       "path": "website/dist/trial_outcomes.js",
-      "sha256": "348438a27da4259107d2cfde9146cd184ccb0595769f69d421970edae46de0de",
-      "bytes": 20714,
+      "sha256": "768eea40c1fe7b2989977b80eb211983df71f10b5aaa86bb1b98fbd85e0d76fd",
+      "bytes": 21167,
       "original_path": "website/dist/trial_outcomes.js",
-      "original_sha256": "348438a27da4259107d2cfde9146cd184ccb0595769f69d421970edae46de0de",
-      "original_bytes": 20714,
+      "original_sha256": "768eea40c1fe7b2989977b80eb211983df71f10b5aaa86bb1b98fbd85e0d76fd",
+      "original_bytes": 21167,
       "gzip": false
     },
     {
@@ -10206,11 +10224,11 @@
     },
     {
       "path": "website/dist/underpowered_studies.js",
-      "sha256": "2e098bd0fbb69b11e85535f2b883f2f2a305e5f98515950243fab4706ff7cc0f",
-      "bytes": 13680,
+      "sha256": "cfaae0bb05ac15248b40c11196cab27d04a63831216fed428d8ae5b250ea4601",
+      "bytes": 14373,
       "original_path": "website/dist/underpowered_studies.js",
-      "original_sha256": "2e098bd0fbb69b11e85535f2b883f2f2a305e5f98515950243fab4706ff7cc0f",
-      "original_bytes": 13680,
+      "original_sha256": "cfaae0bb05ac15248b40c11196cab27d04a63831216fed428d8ae5b250ea4601",
+      "original_bytes": 14373,
       "gzip": false
     },
     {
@@ -10634,6 +10652,15 @@
       "original_path": "website/tests/fixtures/treatment_network_reference.json",
       "original_sha256": "37bd85b1ba04d2d56a30491922e86e052ff61d676ea76cfd1fb9d2062289eb6e",
       "original_bytes": 6942,
+      "gzip": false
+    },
+    {
+      "path": "website/tests/shared_view.browser.js",
+      "sha256": "ad5ee6813558791c2a2b3917316ecc86e5d876aaf93c17afcf8ed35181cc47f1",
+      "bytes": 13251,
+      "original_path": "website/tests/shared_view.browser.js",
+      "original_sha256": "ad5ee6813558791c2a2b3917316ecc86e5d876aaf93c17afcf8ed35181cc47f1",
+      "original_bytes": 13251,
       "gzip": false
     },
     {
@@ -11820,5 +11847,5 @@
     "path": "release/retrieval_status.json",
     "sha256": "2b013eba8fcb2c1f0f9ec48dad607fa1173884de6e1f99b0190e59951bb3dc44"
   },
-  "previous_manifest_sha256": "d25a105ca4d52431351e18e60edb2257e827c76efc7d3eb020e5e1e8384b4509"
+  "previous_manifest_sha256": "c8867fb05e97e41ffe84cd8a7780876d9c673ccbb14a8100623e5b37344b88d6"
 }

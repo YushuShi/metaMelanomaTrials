@@ -105,6 +105,7 @@
     if(!panel||data?.schema_version!==2||!Array.isArray(data.rows))throw Error('Required sample size data unavailable.');
     const previous=mounted.get(panel);
     if(previous)previous.destroy();
+    const shared=globalThis.SharedView?.read('underpowered-studies');
     const previousThreshold=(attribute,fallback)=>{
       const value=Number(panel.querySelector('input['+attribute+']')?.value);
       return validThreshold(value)?value:fallback;
@@ -127,9 +128,15 @@
       <p>For survival outcomes, the reported HR determines the required events using the Schoenfeld formula. For binary outcomes, the two anticipated arm rates determine the required total sample size. Targets are rounded up before applying each cutoff.${multipleTimes?' Each binary assessment time appears if its required sample size falls below the participant cutoff.':''} <a href="https://pubmed.ncbi.nlm.nih.gov/6354290/" target="_blank" rel="noopener noreferrer">Survival method</a> · <a href="https://www.statsmodels.org/stable/generated/statsmodels.stats.proportion.power_proportions_2indep.html" target="_blank" rel="noopener noreferrer">Binary method</a></p></details>`;
     const eventInput=panel.querySelector('[data-event-threshold]'),participantInput=panel.querySelector('[data-participant-threshold]'),output=panel.querySelector('[data-power-results]');
     const search=panel.querySelector('[data-trial-search]');
-    search.value=initialQuery;
+    for(const [control,value] of [[eventInput,shared?.events],[participantInput,shared?.participants]]){
+      if(typeof value==='string'&&(value===''||validThreshold(Number(value))))control.value=value;
+    }
+    search.value=typeof shared?.query==='string'?shared.query:initialQuery;
     const matchesTrial=row=>TrialSearch.matches(row.trialSearch, search.value);
     let sort={column:'year',direction:'descending'}, selections=Advanced.resetSelections(), options={};
+    if(['year','events','n'].includes(shared?.sort?.column)&&['ascending','descending'].includes(shared.sort.direction)){
+      sort={column:shared.sort.column,direction:shared.sort.direction};
+    }
     let assessed=[],qualified=[],power=null,eventThreshold=null,participantThreshold=null,filterUI;
     function compute(){
       const nextEvents=Number(eventInput.value),nextParticipants=Number(participantInput.value);
@@ -182,6 +189,9 @@
       if(validPower(value)&&value!==targetPower){targetPower=value;refresh();}
     }};
     mounted.set(panel,controller);
+    globalThis.SharedView?.register('underpowered-studies',()=>({
+      events:eventInput.value, participants:participantInput.value, query:search.value, sort
+    }));
     return controller;
   }
   return {mount,matchingRows,plan};

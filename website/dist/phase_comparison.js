@@ -215,12 +215,16 @@
       (phase === 'III' ? completionHTML(trial) : '') + '</span>';
   }
 
+  function cohortKey(trial) {
+    return JSON.stringify([trial.nct || trial.id, trial.name, trial.primary_date || '', trial.primary_pmid || trial.primary_url || '']);
+  }
+
   function trialListHTML(groups, {expanded, deferred, query = ''} = {}) {
     const entries = new Map();
     for (const group of groups) {
       const phase3 = new Map(group.phase3.map(trial => [trial.id, trial]));
       for (const trial of group.phase2) {
-        const key = JSON.stringify([trial.nct || trial.id, trial.name, trial.primary_date || '', trial.primary_pmid || trial.primary_url || '']);
+        const key = cohortKey(trial);
         if (!entries.has(key)) entries.set(key, {key, trial, arms:[], phase3:new Map()});
         const entry = entries.get(key);
         const matches = [...new Set(trial.match_ids)].map(id => phase3.get(id)).filter(Boolean);
@@ -268,18 +272,34 @@
     const status = host.querySelector('[data-phase-filter="status"]');
     const search = host.querySelector('[data-trial-search]');
     const list = host.querySelector('[data-phase-groups]');
+    const shared = globalThis.SharedView?.read('phase-comparison');
+    for (const [name, control] of Object.entries({drug, setting, status})) {
+      const value = shared?.[name];
+      if (typeof value === 'string' && Array.from(control.options).some(option => option.value === value)) control.value = value;
+    }
+    if (typeof shared?.query === 'string') search.value = shared.query;
+    // Multiple arms can share one disclosure. Keep just one trial ID per cohort in the URL.
+    const openIds = new Set(Array.isArray(shared?.open) ? shared.open : []);
+    const cohortIds = new Map();
     const expanded = new Set();
+    for (const group of groups) for (const trial of group.phase2) {
+      const key = cohortKey(trial);
+      if (!cohortIds.has(key)) cohortIds.set(key, trial.id);
+      if (openIds.has(trial.id)) expanded.add(key);
+    }
     const deferred = new Map();
     list.addEventListener('toggle', event => {
       const details = event.target;
       if (!details.matches('details.phase-cohort')) return;
       const key = details.dataset.phaseKey;
-      if (!details.open) { expanded.delete(key); return; }
-      expanded.add(key);
-      if (deferred.has(key)) {
+      if (details.open === expanded.has(key)) return;
+      if (details.open) expanded.add(key);
+      else expanded.delete(key);
+      if (details.open && deferred.has(key)) {
         details.querySelector('.phase-comparison-body').innerHTML = deferred.get(key)();
         deferred.delete(key);
       }
+      globalThis.SharedView?.changed();
     }, true);
     function update() {
       const visible = matchingGroups(groups, drug.value, setting.value, status.value, search.value);
@@ -292,6 +312,10 @@
     status.addEventListener('change', update);
     search.addEventListener('input', update);
     update();
+    globalThis.SharedView?.register('phase-comparison', () => ({
+      drug:drug.value, setting:setting.value, status:status.value, query:search.value,
+      open:[...expanded].map(key => cohortIds.get(key))
+    }));
   }
   return Object.freeze({render, matchingGroups, alignedRows, groupHTML});
 });

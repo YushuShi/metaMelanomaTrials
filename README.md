@@ -24,6 +24,18 @@ trial planning when eligible evidence is available. Independent cohorts determin
 the model: one individual estimate, two fixed-effect, three or more REML
 random-effects. Related publications are consolidated before pooling.
 
+## Share a view
+
+Choose **Copy link** to share a tab’s filters, trial search, analysis choices,
+and planning inputs. On Studies, it sits below **View analysis**. On the other
+tabs, it’s at the upper right. The address bar also updates automatically.
+Existing tab addresses such as `#analysis` (Studies) and `#treatment-map`
+continue to work. The `view` query parameter carries a versioned selection,
+including any trial search text. Opening a link leaves the recipient’s saved
+preferences unchanged. Results come from the evidence available on the receiving
+site. Share the hosted site’s address with collaborators, since `127.0.0.1`
+refers to each person’s own computer.
+
 ## Saved evidence
 
 Screening decisions as of 2026-12-18 are counted by report.

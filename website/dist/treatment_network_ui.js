@@ -59,7 +59,44 @@
       this.fullFit=null; this.selectedPair=null; this.pathSelection=null; this.excluded=new Set();
       this.fitRevision++; this.statusCache.clear(); this.prompt=null; this.feedback='';
     }
-    clearTarget() { this.target=null; }
+    clearTarget() { this.target=null; this.pendingShared=null; }
+    sharedState() {
+      if (!this.active) return this.beforeDestroy;
+      // Keep a copied link intact while randomized evidence is loading.
+      if (this.pendingShared) return this.pendingShared;
+      return {model:this.model,target:this.target,first:this.first,second:this.second,
+        reversed:this.radialReversed,excluded:[...this.excluded]};
+    }
+    restoreSharedPair() {
+      const saved=this.pendingShared;
+      this.pendingShared=null;
+      if (!saved || saved.target && saved.target!==this.target) return false;
+      const valid=(item,against)=>typeof item?.node==='string' && typeof item.regimen==='string' &&
+        this.regimens(item.node).includes(item.regimen) && this.network.status(item.regimen,against).eligible;
+      if (!valid(saved.first)) return false;
+      const second=valid(saved.second,saved.first.regimen) ? saved.second : null;
+      if (this.view.isRadialBranch?.()) {
+        const left=saved.reversed===true ? second : saved.first;
+        if (!left || left.node!==this.view.radialLeftId || this.network.regimenId(left.node)!==left.regimen ||
+            !this.radialAvailableRegimens().has(left.node)) return false;
+      }
+      this.first={node:saved.first.node,regimen:saved.first.regimen};
+      this.statusCache.clear();
+      if (!second) { this.refresh(); return true; }
+      this.second={node:second.node,regimen:second.regimen};
+      this.radialReversed=saved.reversed===true;
+      // Only canonical route keys joining these treatments can affect the fit.
+      for (const key of Array.isArray(saved.excluded) ? saved.excluded : []) {
+        if (typeof key!=='string') continue;
+        let ids;
+        try { ids=JSON.parse(key); } catch { continue; }
+        if (Array.isArray(ids) && ids.length>=3 && ids.every(id=>this.network.labels.has(id)) &&
+            edgeKey(ids[0],ids.at(-1))===edgeKey(this.first.regimen,this.second.regimen) &&
+            pathways().routeKey(ids)===key) this.excluded.add(key);
+      }
+      this.calculate();
+      return true;
+    }
     label(id) { return this.network?.labels.get(id) || this.view.nodeFor(id)?.label || id; }
     comparisonLabel() {
       return this.label(this.second.regimen)+' versus '+this.label(this.first.regimen);
@@ -160,11 +197,13 @@
       const statuses=regimens.map(regimen=>this.status(regimen));
       return statuses.find(status=>status.eligible) || statuses[0];
     }
-    setActive(active) {
+    setActive(active,shared) {
+      this.pendingShared=active && shared && typeof shared==='object' ? shared : null;
+      if (['common','random'].includes(this.pendingShared?.model)) this.model=this.pendingShared.model;
       this.radialResume=null;
       this.active=active; this.view.root.classList.toggle('tm-indirect-active',active);
       this.toggle.setAttribute('aria-pressed',String(active)); this.controls.hidden=!active;
-      if (active) { this.target=null; this.reload(); }
+      if (active) { this.target=typeof this.pendingShared?.target==='string'?this.pendingShared.target:null; this.reload(); }
       else {
         this.revision++; this.clearPair(); this.network=null; this.radialAvailability=null; this.panel.hidden=true;
         this.controls.replaceChildren(); this.panel.replaceChildren(); this.decorate(); this.drawArrow();
@@ -190,6 +229,7 @@
         this.error=err.message || 'The randomized comparison network could not be loaded.';
       }
       this.view.renderDetails();
+      if (this.network && this.restoreSharedPair()) return;
       if (this.network && this.view.isRadialBranch?.()) this.syncRadialLeft(this.view.radialLeftId || this.view.selectedId || this.view.branchId);
       else this.refresh();
     }
@@ -208,6 +248,7 @@
     }
     setBranch() {
       if (!this.active) return;
+      this.pendingShared=null;
       this.prompt=null;
       if (this.view.isRadialBranch?.()) {
         this.syncRadialLeft(this.view.radialLeftId || this.view.selectedId || this.view.branchId);
@@ -282,6 +323,7 @@
     refresh() {
       this.renderControls(); this.renderPanel(); this.decorate(); this.drawArrow();
       if (this.view.isRadialBranch?.()) this.view.refreshRadialComparators?.();
+      globalThis.SharedView?.changed?.();
     }
     renderTargetChoice(parent) {
       const targets=this.network?.targets || [];
@@ -418,6 +460,7 @@
           this.pathSelection=selection;
           this.selectedPair=selection.pair; this.fit=selection.fit; this.excluded=selection.excluded;
           this.updateEstimate(); this.decorate();
+          globalThis.SharedView?.changed?.();
           if (v.isRadialBranch?.()) v.refreshRadialComparators?.();
           v.live.textContent=[pathways().selectionLabel(selection),this.fit.available?this.resultLabel():this.fit.reason].filter(Boolean).join('. ');
         }};
@@ -527,7 +570,11 @@
       v.svgElement('text',{x:g.x,y:g.y+9/scale,'text-anchor':'middle',class:'tm-network-arrow-direction'},overlay,this.comparisonLabel());
       v.svgElement('text',{x:g.x,y:g.y-6/scale,'text-anchor':'middle',class:'tm-network-arrow-label'},overlay,compact);
     }
-    destroy() { this.active=false; this.revision++; this.clearPair(); this.view.root.classList.remove('tm-indirect-active'); }
+    destroy() {
+      // A data refresh remounts the map after disposing of this controller.
+      this.beforeDestroy=this.sharedState();
+      this.active=false; this.revision++; this.clearPair(); this.view.root.classList.remove('tm-indirect-active');
+    }
   }
 
   return {mount:(...args)=>new IndirectComparison(...args),arrowGeometry};
